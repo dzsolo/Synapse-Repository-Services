@@ -28,6 +28,7 @@ public class DBOCredential implements MigratableDatabaseObject<DBOCredential, DB
 	private String etag;
 	private Date modifiedOn;
 	private Date expiresOn;
+	private Date passwordExpirationWarningSentOn;
 	private String passHash;
 
 	private static FieldColumn[] FIELDS = new FieldColumn[] {
@@ -35,6 +36,7 @@ public class DBOCredential implements MigratableDatabaseObject<DBOCredential, DB
 		new FieldColumn("etag", SqlConstants.COL_CREDENTIAL_ETAG).withIsEtag(true),
 		new FieldColumn("modifiedOn", SqlConstants.COL_CREDENTIAL_MODIFIED_ON),
 		new FieldColumn("expiresOn", SqlConstants.COL_CREDENTIAL_EXPIRES_ON),
+		new FieldColumn("passwordExpirationWarningSentOn", SqlConstants.COL_CREDENTIAL_PASSWORD_EXPIRATION_WARNING_SENT_ON),
 		new FieldColumn("passHash", SqlConstants.COL_CREDENTIAL_PASS_HASH)
 	};
 
@@ -70,6 +72,9 @@ public class DBOCredential implements MigratableDatabaseObject<DBOCredential, DB
 				
 				Timestamp expiresOn = rs.getTimestamp(SqlConstants.COL_CREDENTIAL_EXPIRES_ON);
 				cred.setExpiresOn(expiresOn == null ? null : new Date(expiresOn.getTime()));
+				
+				Timestamp warningSentOn = rs.getTimestamp(SqlConstants.COL_CREDENTIAL_PASSWORD_EXPIRATION_WARNING_SENT_ON);
+				cred.setPasswordExpirationWarningSentOn(warningSentOn == null ? null : new Date(warningSentOn.getTime()));
 				
 				return cred;
 			}
@@ -128,6 +133,14 @@ public class DBOCredential implements MigratableDatabaseObject<DBOCredential, DB
 		this.expiresOn = expiresOn;
 	}
 	
+	public Date getPasswordExpirationWarningSentOn() {
+		return passwordExpirationWarningSentOn;
+	}
+	
+	public void setPasswordExpirationWarningSentOn(Date passwordExpirationWarningSentOn) {
+		this.passwordExpirationWarningSentOn = passwordExpirationWarningSentOn;
+	}
+	
 	public void setPassHash(String passHash) {
 		this.passHash = passHash;
 	}
@@ -161,7 +174,7 @@ public class DBOCredential implements MigratableDatabaseObject<DBOCredential, DB
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(etag, expiresOn, modifiedOn, passHash, principalId);
+		return Objects.hash(etag, expiresOn, modifiedOn, passHash, passwordExpirationWarningSentOn, principalId);
 	}
 
 	@Override
@@ -175,6 +188,7 @@ public class DBOCredential implements MigratableDatabaseObject<DBOCredential, DB
 		DBOCredential other = (DBOCredential) obj;
 		return Objects.equals(etag, other.etag) && Objects.equals(expiresOn, other.expiresOn)
 				&& Objects.equals(modifiedOn, other.modifiedOn) && Objects.equals(passHash, other.passHash)
+				&& Objects.equals(passwordExpirationWarningSentOn, other.passwordExpirationWarningSentOn)
 				&& Objects.equals(principalId, other.principalId);
 	}
 

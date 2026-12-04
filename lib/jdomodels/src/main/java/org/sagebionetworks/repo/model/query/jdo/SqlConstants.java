@@ -795,6 +795,7 @@ public class SqlConstants {
 	public static final String COL_CREDENTIAL_ETAG		    = "ETAG";
 	public static final String COL_CREDENTIAL_MODIFIED_ON   = "MODIFIED_ON";
 	public static final String COL_CREDENTIAL_EXPIRES_ON    = "EXPIRES_ON";
+	public static final String COL_CREDENTIAL_PASSWORD_EXPIRATION_WARNING_SENT_ON = "PASSWORD_EXPIRATION_WARNING_SENT_ON";
 	public static final String DDL_CREDENTIAL               = "schema/Credential-ddl.sql";
 	
 	// AuthenticatedOn

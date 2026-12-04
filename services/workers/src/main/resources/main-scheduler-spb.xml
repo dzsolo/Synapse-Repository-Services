@@ -193,6 +193,7 @@
 		<ref bean="gridSessionIndexWorkerTrigger" />
 
 		<ref bean="inactiveUsersWorkerTrigger"/>
+		<ref bean="passwordExpirationWarningWorkerTrigger"/>
 		<ref bean="eDucSignatureNotificationWorkerTrigger"/>
 
 		<!-- Search Index -->
