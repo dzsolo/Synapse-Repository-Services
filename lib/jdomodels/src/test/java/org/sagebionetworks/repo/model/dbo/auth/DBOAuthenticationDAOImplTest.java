@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -59,6 +60,9 @@ public class DBOAuthenticationDAOImplTest {
 
 	@Autowired
 	private List<BootstrapPrincipal> bootstrapPrincipals;
+
+	@Autowired
+	private UserStatusDao userStatusDao;
 		
 	private List<String> groupsToDelete;
 	
@@ -308,6 +312,133 @@ public class DBOAuthenticationDAOImplTest {
 		authDAO.setTermsOfServiceLatestVersion("1.0.1");
 		
 		assertEquals("1.0.1", authDAO.getTermsOfServiceLatestVersion());
+	}
+
+
+	@Test
+	public void testGetUsersToWarnOfPasswordExpiration() {
+		Instant windowStart = WARNING_WINDOW_START;
+		Instant windowEnd = windowStart.plus(15, ChronoUnit.DAYS);
+
+		Long expiringFirst = createUserWithCredential(PASS_HASH, windowStart, null);
+		Long expiringLast = createUserWithCredential(PASS_HASH, windowEnd.minus(1, ChronoUnit.SECONDS), null);
+		Long expiringBeforeWindow = createUserWithCredential(PASS_HASH, windowStart.minus(1, ChronoUnit.SECONDS), null);
+		Long expiringAtWindowEnd = createUserWithCredential(PASS_HASH, windowEnd, null);
+		Long noPassword = createUserWithCredential(null, windowStart.plus(1, ChronoUnit.DAYS), null);
+		Long alreadyWarned = createUserWithCredential(PASS_HASH, windowStart.plus(2, ChronoUnit.DAYS), new Date());
+		Long disabled = createUserWithCredential(PASS_HASH, windowStart.plus(3, ChronoUnit.DAYS), null);
+		userStatusDao.setDisabled(disabled, true);
+		Long enabledWithStatus = createUserWithCredential(PASS_HASH, windowStart.plus(4, ChronoUnit.DAYS), null);
+		userStatusDao.setDisabled(enabledWithStatus, false);
+
+		List<Long> expected = List.of(expiringFirst, enabledWithStatus, expiringLast).stream().sorted().toList();
+
+		// call under test
+		List<Long> result = authDAO.getUsersToWarnOfPasswordExpiration(Date.from(windowStart), Date.from(windowEnd), Long.MIN_VALUE, 10);
+
+		assertEquals(expected, result);
+	}
+
+	@Test
+	public void testGetUsersToWarnOfPasswordExpirationWithLimit() {
+		Instant windowStart = WARNING_WINDOW_START;
+		Instant windowEnd = windowStart.plus(15, ChronoUnit.DAYS);
+
+		Long first = createUserWithCredential(PASS_HASH, windowStart.plus(5, ChronoUnit.DAYS), null);
+		createUserWithCredential(PASS_HASH, windowStart.plus(1, ChronoUnit.DAYS), null);
+
+		// call under test
+		List<Long> result = authDAO.getUsersToWarnOfPasswordExpiration(Date.from(windowStart), Date.from(windowEnd), Long.MIN_VALUE, 1);
+
+		assertEquals(List.of(first), result);
+	}
+
+	@Test
+	public void testGetUsersToWarnOfPasswordExpirationWithAfterPrincipalId() {
+		Instant windowStart = WARNING_WINDOW_START;
+		Instant windowEnd = windowStart.plus(15, ChronoUnit.DAYS);
+
+		Long first = createUserWithCredential(PASS_HASH, windowStart.plus(1, ChronoUnit.DAYS), null);
+		Long second = createUserWithCredential(PASS_HASH, windowStart.plus(2, ChronoUnit.DAYS), null);
+		Long third = createUserWithCredential(PASS_HASH, windowStart.plus(3, ChronoUnit.DAYS), null);
+
+		// call under test
+		List<Long> result = authDAO.getUsersToWarnOfPasswordExpiration(Date.from(windowStart), Date.from(windowEnd), first, 10);
+
+		assertEquals(List.of(second, third), result);
+
+		// call under test
+		result = authDAO.getUsersToWarnOfPasswordExpiration(Date.from(windowStart), Date.from(windowEnd), third, 10);
+
+		assertEquals(List.of(), result);
+	}
+
+	@Test
+	public void testSetPasswordExpirationWarningSentOn() {
+		Instant windowStart = WARNING_WINDOW_START;
+		Instant windowEnd = windowStart.plus(15, ChronoUnit.DAYS);
+
+		Long warned = createUserWithCredential(PASS_HASH, windowStart.plus(1, ChronoUnit.DAYS), null);
+		Long notWarned = createUserWithCredential(PASS_HASH, windowStart.plus(2, ChronoUnit.DAYS), null);
+		DBOCredential before = getCredential(warned);
+		DBOCredential notWarnedBefore = getCredential(notWarned);
+
+		// call under test
+		authDAO.setPasswordExpirationWarningSentOn(List.of(warned));
+
+		DBOCredential after = getCredential(warned);
+		assertNotNull(after.getPasswordExpirationWarningSentOn());
+		assertNotEquals(before.getEtag(), after.getEtag());
+		assertEquals(notWarnedBefore, getCredential(notWarned));
+		assertEquals(List.of(notWarned), authDAO.getUsersToWarnOfPasswordExpiration(Date.from(windowStart), Date.from(windowEnd), Long.MIN_VALUE, 10));
+	}
+
+	@Test
+	public void testSetPasswordExpirationWarningSentOnWithEmptyList() {
+		DBOCredential before = getCredential(userId);
+
+		// call under test
+		authDAO.setPasswordExpirationWarningSentOn(List.of());
+
+		assertEquals(before, getCredential(userId));
+	}
+
+	@Test
+	public void testChangePasswordWithPasswordExpirationWarningSent() {
+		authDAO.setPasswordExpirationWarningSentOn(List.of(userId));
+		assertNotNull(getCredential(userId).getPasswordExpirationWarningSentOn());
+
+		// call under test
+		authDAO.changePassword(userId, "newPassHash");
+
+		assertNull(getCredential(userId).getPasswordExpirationWarningSentOn());
+	}
+
+	// A fixed window in the past (TIMESTAMP columns cannot hold dates after 2038) so that credentials created by other
+	// tests or by bootstrapping, which expire relative to now, are excluded
+	private static final Instant WARNING_WINDOW_START = Instant.parse("2001-01-01T00:00:00Z");
+
+	private static final String PASS_HASH = "{PKCS5S2}1234567890abcdefghijklmnopqrstuvwxyz";
+
+	private Long createUserWithCredential(String passHash, Instant expiresOn, Date warningSentOn) {
+		UserGroup ug = new UserGroup();
+		ug.setIsIndividual(true);
+		ug.setRealmId(AuthorizationConstants.DEFAULT_REALM_ID);
+		Long principalId = userGroupDAO.create(ug);
+		groupsToDelete.add(principalId.toString());
+
+		DBOCredential cred = new DBOCredential();
+		cred.setPrincipalId(principalId);
+		cred.setPassHash(passHash);
+		cred.setExpiresOn(Date.from(expiresOn));
+		cred.setPasswordExpirationWarningSentOn(warningSentOn);
+		cred.setEtag(UUID.randomUUID().toString());
+		basicDAO.createNew(cred);
+		return principalId;
+	}
+
+	private DBOCredential getCredential(Long principalId) {
+		return basicDAO.getObjectByPrimaryKey(DBOCredential.class, new MapSqlParameterSource("principalId", principalId)).get();
 	}
 
 }

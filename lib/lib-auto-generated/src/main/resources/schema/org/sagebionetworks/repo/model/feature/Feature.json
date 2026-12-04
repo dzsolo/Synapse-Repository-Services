@@ -41,6 +41,10 @@
 		{
 			"name": "DISABLE_INACTIVE_USERS",
 			"description": "When enabled (default), users that have been inactive for more than 180 days will be disabled."
+		},
+		{
+			"name": "PASSWORD_EXPIRATION_WARNING",
+			"description": "When enabled (default), users are emailed once when their password will expire within 15 days."
 		}
     ]
 }

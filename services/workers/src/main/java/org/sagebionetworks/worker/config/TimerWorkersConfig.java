@@ -3,6 +3,7 @@ package org.sagebionetworks.worker.config;
 import org.sagebionetworks.LoggerProvider;
 import org.sagebionetworks.StackConfiguration;
 import org.sagebionetworks.auth.workers.ExpiredAccessTokenWorker;
+import org.sagebionetworks.auth.workers.PasswordExpirationWarningWorker;
 import org.sagebionetworks.dataaccess.workers.EDucSignatureNotificationWorker;
 import org.sagebionetworks.database.semaphore.CountingSemaphore;
 import org.sagebionetworks.docusign.DocuSignClient;
@@ -107,6 +108,23 @@ public class TimerWorkersConfig {
 				.withRepeatInterval(10 * 60 * 1000)
 				.withStartDelay(10 * 60 * 1000)
 				.build();
+	}
+	
+	@Bean
+	public SimpleTriggerFactoryBean passwordExpirationWarningWorkerTrigger(PasswordExpirationWarningWorker worker) {
+		SemaphoreGatedWorkerStackConfiguration config = new SemaphoreGatedWorkerStackConfiguration();
+
+		config.setSemaphoreLockKey("passwordExpirationWarningWorker");
+		config.setProgressingRunner(worker);
+		config.setSemaphoreMaxLockCount(1);
+		config.setSemaphoreLockTimeoutSec(60);
+		config.setGate(stackStatusGate);
+
+		return new WorkerTriggerBuilder()
+			.withStack(new SemaphoreGatedWorkerStack(countingSemaphore, config))
+			.withRepeatInterval(24 * 60 * 60 * 1000)
+			.withStartDelay(15 * 60 * 1000)
+			.build();
 	}
 	
 	@Bean

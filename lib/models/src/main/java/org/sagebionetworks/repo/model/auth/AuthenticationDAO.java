@@ -57,7 +57,8 @@ public interface AuthenticationDAO {
 	String getPasswordHash(long principalId);
 
 	/**
-	 * Changes a user's password
+	 * Changes a user's password, which also clears any record that a password expiration warning was sent for the
+	 * previous password
 	 */
 	void changePassword(long principalId, String passHash);
 
@@ -143,6 +144,27 @@ public interface AuthenticationDAO {
 	 * @return The expiration date for the user password, if any
 	 */
 	Optional<Date> getPasswordExpiresOn(long principalId);
+
+	/**
+	 * Lists users that should be warned that their password is about to expire: users that have a password expiring
+	 * within [expiresOnStart, expiresOnEnd), that have not already been warned for the current password and that are
+	 * not disabled.
+	 * 
+	 * @param expiresOnStart   Inclusive lower bound of the password expiration date
+	 * @param expiresOnEnd     Exclusive upper bound of the password expiration date
+	 * @param afterPrincipalId Only ids greater than this are returned, for paging through the users
+	 * @param limit            The maximum number of ids to return
+	 * @return The ids of the users to warn, ordered by id
+	 */
+	List<Long> getUsersToWarnOfPasswordExpiration(Date expiresOnStart, Date expiresOnEnd, long afterPrincipalId, int limit);
+
+	/**
+	 * Records that a password expiration warning was handled for each of the given users, so that they are not
+	 * returned again by {@link #getUsersToWarnOfPasswordExpiration(Date, Date, long, int)} until their password changes.
+	 * 
+	 * @param principalIds
+	 */
+	void setPasswordExpirationWarningSentOn(List<Long> principalIds);
 		
 	/**
 	 * Ensure the bootstrap users have sufficient credentials to authenticate

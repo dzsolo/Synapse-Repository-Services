@@ -6,6 +6,7 @@ import static org.sagebionetworks.repo.model.query.jdo.SqlConstants.COL_CREDENTI
 import static org.sagebionetworks.repo.model.query.jdo.SqlConstants.COL_CREDENTIAL_EXPIRES_ON;
 import static org.sagebionetworks.repo.model.query.jdo.SqlConstants.COL_CREDENTIAL_MODIFIED_ON;
 import static org.sagebionetworks.repo.model.query.jdo.SqlConstants.COL_CREDENTIAL_PASS_HASH;
+import static org.sagebionetworks.repo.model.query.jdo.SqlConstants.COL_CREDENTIAL_PASSWORD_EXPIRATION_WARNING_SENT_ON;
 import static org.sagebionetworks.repo.model.query.jdo.SqlConstants.COL_CREDENTIAL_PRINCIPAL_ID;
 import static org.sagebionetworks.repo.model.query.jdo.SqlConstants.COL_TOS_AGREEMENT_CREATED_BY;
 import static org.sagebionetworks.repo.model.query.jdo.SqlConstants.COL_TOS_AGREEMENT_CREATED_ON;
@@ -60,6 +61,7 @@ import org.sagebionetworks.repo.model.principal.BootstrapPrincipal;
 import org.sagebionetworks.repo.transactions.WriteTransaction;
 import org.sagebionetworks.repo.web.NotFoundException;
 import org.sagebionetworks.securitytools.PBKDF2Utils;
+import org.sagebionetworks.util.ValidateArgument;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -105,7 +107,8 @@ public class DBOAuthenticationDAOImpl implements AuthenticationDAO {
 	
 	private static final String UPDATE_PASSWORD = 
 			"UPDATE "+TABLE_CREDENTIAL+
-			" SET "+COL_CREDENTIAL_PASS_HASH+"= ?, " + COL_CREDENTIAL_ETAG + " = UUID(), " + COL_CREDENTIAL_MODIFIED_ON +" = NOW(), " + COL_CREDENTIAL_EXPIRES_ON + " = NOW() + INTERVAL ? DAY" +
+			" SET "+COL_CREDENTIAL_PASS_HASH+"= ?, " + COL_CREDENTIAL_ETAG + " = UUID(), " + COL_CREDENTIAL_MODIFIED_ON +" = NOW(), " + COL_CREDENTIAL_EXPIRES_ON + " = NOW() + INTERVAL ? DAY, " +
+			COL_CREDENTIAL_PASSWORD_EXPIRATION_WARNING_SENT_ON + " = NULL" +
 			" WHERE "+COL_CREDENTIAL_PRINCIPAL_ID+"= ?";
 	
 	@Override
@@ -347,6 +350,37 @@ public class DBOAuthenticationDAOImpl implements AuthenticationDAO {
 		Date expiresOn = jdbcTemplate.queryForObject(sql, Date.class, principalId);
 		
 		return Optional.ofNullable(expiresOn);
+	}
+
+	@Override
+	public List<Long> getUsersToWarnOfPasswordExpiration(Date expiresOnStart, Date expiresOnEnd, long afterPrincipalId, int limit) {
+		ValidateArgument.required(expiresOnStart, "expiresOnStart");
+		ValidateArgument.required(expiresOnEnd, "expiresOnEnd");
+		// Users without a password (e.g. SSO only) can still have an EXPIRES_ON, so the PASS_HASH filter is required
+		String sql = """
+				SELECT C.PRINCIPAL_ID FROM CREDENTIAL C
+				  LEFT JOIN USER_STATUS S ON S.PRINCIPAL_ID = C.PRINCIPAL_ID
+				 WHERE C.PASS_HASH IS NOT NULL
+				   AND C.EXPIRES_ON >= ? AND C.EXPIRES_ON < ?
+				   AND C.PASSWORD_EXPIRATION_WARNING_SENT_ON IS NULL
+				   AND (S.DISABLED IS NULL OR S.DISABLED = FALSE)
+				   AND C.PRINCIPAL_ID > ?
+				 ORDER BY C.PRINCIPAL_ID
+				 LIMIT ?
+				""";
+		return jdbcTemplate.queryForList(sql, Long.class, expiresOnStart, expiresOnEnd, afterPrincipalId, limit);
+	}
+
+	@Override
+	@WriteTransaction
+	public void setPasswordExpirationWarningSentOn(List<Long> principalIds) {
+		ValidateArgument.required(principalIds, "principalIds");
+		if (principalIds.isEmpty()) {
+			return;
+		}
+		String sql = "UPDATE CREDENTIAL SET PASSWORD_EXPIRATION_WARNING_SENT_ON = NOW(3), ETAG = UUID() WHERE PRINCIPAL_ID = ?";
+		List<Object[]> batchArgs = principalIds.stream().map(id -> new Object[] { id }).collect(Collectors.toList());
+		jdbcTemplate.batchUpdate(sql, batchArgs);
 	}
 	
 	@Override
