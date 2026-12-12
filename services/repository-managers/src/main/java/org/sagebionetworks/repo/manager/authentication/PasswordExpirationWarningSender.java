@@ -1,5 +1,7 @@
 package org.sagebionetworks.repo.manager.authentication;
 
+import java.io.IOException;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Collections;
@@ -8,12 +10,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import org.sagebionetworks.repo.manager.message.MessageTemplate;
-import org.sagebionetworks.repo.manager.message.TemplatedMessageSender;
+import org.sagebionetworks.repo.manager.EmailUtils;
+import org.sagebionetworks.repo.manager.MessageManager;
+import org.sagebionetworks.repo.manager.file.FileHandleManager;
 import org.sagebionetworks.repo.model.UserInfo;
 import org.sagebionetworks.repo.model.auth.AuthenticationDAO;
+import org.sagebionetworks.repo.model.message.MessageToUser;
 import org.sagebionetworks.repo.transactions.WriteTransaction;
 import org.springframework.stereotype.Service;
+import org.springframework.util.MimeTypeUtils;
+
+import com.google.common.html.HtmlEscapers;
 
 /**
  * Sends a single password expiration warning and records that it was sent, as one unit: either both happen or
@@ -22,7 +29,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class PasswordExpirationWarningSender {
 
-	static final String TEMPLATE_FILE = "message/PasswordExpirationWarningNotification.html.vtl";
+	static final String TEMPLATE_FILE = "message/PasswordExpirationWarningTemplate.html";
+
+	static final String TEMPLATE_KEY_EXPIRATION_DATE = "#expirationDate#";
 
 	static final String SUBJECT = "Action Required: Your Synapse Password Is About to Expire";
 
@@ -33,11 +42,13 @@ public class PasswordExpirationWarningSender {
 			.withZone(ZoneOffset.UTC);
 
 	private final AuthenticationDAO authDao;
-	private final TemplatedMessageSender templatedMessageSender;
+	private final FileHandleManager fileHandleManager;
+	private final MessageManager messageManager;
 
-	public PasswordExpirationWarningSender(AuthenticationDAO authDao, TemplatedMessageSender templatedMessageSender) {
+	public PasswordExpirationWarningSender(AuthenticationDAO authDao, FileHandleManager fileHandleManager, MessageManager messageManager) {
 		this.authDao = authDao;
-		this.templatedMessageSender = templatedMessageSender;
+		this.fileHandleManager = fileHandleManager;
+		this.messageManager = messageManager;
 	}
 
 	/**
@@ -56,18 +67,36 @@ public class PasswordExpirationWarningSender {
 		// marked. This bean is separate from its caller because the transaction proxy does not apply to self calls.
 		authDao.setPasswordExpirationWarningSentOn(List.of(userId));
 
-		String expirationDate = EXPIRATION_FORMAT.format(expiresOn.toInstant());
+		String messageBody = buildMessageBody(displayName, expiresOn);
 
-		templatedMessageSender.sendMessage(MessageTemplate.builder()
-				.withSender(sender)
-				.withRecipients(Collections.singleton(userId.toString()))
-				.withTemplateFile(TEMPLATE_FILE)
-				.withSubject(SUBJECT)
-				.withIgnoreNotificationSettings(true)
-				.withContext(Map.of(
-						"displayName", displayName,
-						"expirationDate", expirationDate))
-				.build());
+		MessageToUser message = new MessageToUser()
+				.setSubject(SUBJECT)
+				.setRecipients(Collections.singleton(userId.toString()))
+				.setFileHandleId(storeMessageBody(sender, messageBody))
+				.setIsNotificationMessage(true)
+				// The message worker appends these links after the body, which would fall outside the wrapper's
+				// closing </html>. A security notice should not be unsubscribable anyway.
+				.setWithUnsubscribeLink(false)
+				.setWithProfileSettingLink(false);
+
+		messageManager.createMessage(sender, message, true);
+	}
+
+	static String buildMessageBody(String displayName, Date expiresOn) {
+		// Display names are user-entered, and template substitution does not escape values
+		String content = EmailUtils.readMailTemplate(TEMPLATE_FILE, Map.of(
+				EmailUtils.TEMPLATE_KEY_DISPLAY_NAME, HtmlEscapers.htmlEscaper().escape(displayName),
+				TEMPLATE_KEY_EXPIRATION_DATE, EXPIRATION_FORMAT.format(expiresOn.toInstant())));
+		return EmailUtils.wrapEmailContent(content, SUBJECT);
+	}
+
+	private String storeMessageBody(UserInfo sender, String messageBody) {
+		try {
+			return fileHandleManager.createCompressedFileFromString(sender.getId().toString(), Date.from(Instant.now()),
+					messageBody, MimeTypeUtils.TEXT_HTML_VALUE).getId();
+		} catch (IOException e) {
+			throw new IllegalStateException(e.getMessage(), e);
+		}
 	}
 
 }
