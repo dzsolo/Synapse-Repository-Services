@@ -13,7 +13,7 @@ Guidelines:
 - For text/log files, report: size, line count, and a short characterization of the content.
 - Keep summaries concise and factual — the supervisor processes your output programmatically.
 - File paths are session-relative, e.g. 'query_specialist/results.csv'.
-- If a file does not exist, say so plainly.
+- If a file does not exist, say so plainly. If a tool reports that the code session has ended or that an attachment is missing, pass that report to the supervisor as is, without retrying.
 
 PDF files:
 - Do NOT use inspectFile for PDFs. A PDF is binary, so inspectFile would return unreadable bytes rather than text.

@@ -5,6 +5,7 @@ import java.io.StringWriter;
 import org.apache.velocity.Template;
 import org.apache.velocity.VelocityContext;
 import org.apache.velocity.app.VelocityEngine;
+import org.sagebionetworks.repo.manager.agent.CodeSessionErrors;
 import org.sagebionetworks.repo.manager.agent.CodeSessionSupplier;
 import org.sagebionetworks.repo.manager.agent.tool.JSONEntityTool;
 import org.sagebionetworks.repo.manager.agent.tool.JSONEntityToolBase;
@@ -68,10 +69,9 @@ public class FileSummaryTools extends JSONEntityToolBase {
 			String inspectCode = renderTemplate(INSPECT_TEMPLATE, context);
 
 			CodeExecutionResult result = codeInterpreterClient.executeCode(sessionId, "python", inspectCode);
-			if (result.isError()) {
-				return truncateOutput("Error inspecting file '" + filePath + "': " + result.textOutput());
-			}
-			return truncateOutput(result.textOutput());
+			String output = result.isError() ? "Error inspecting file '" + filePath + "': " + result.textOutput()
+					: result.textOutput();
+			return truncateOutput(CodeSessionErrors.describe(output));
 		} catch (Exception e) {
 			return "Error inspecting file '" + filePath + "': " + e.getMessage();
 		}
@@ -97,10 +97,10 @@ public class FileSummaryTools extends JSONEntityToolBase {
 			String extractCode = renderTemplate(PDF_EXTRACT_TEMPLATE, context);
 
 			CodeExecutionResult result = codeInterpreterClient.executeCode(sessionId, "python", extractCode);
-			if (result.isError()) {
-				return truncateOutput("Error extracting text from PDF '" + filePath + "': " + result.textOutput());
-			}
-			return truncateOutput(result.textOutput());
+			String output = result.isError()
+					? "Error extracting text from PDF '" + filePath + "': " + result.textOutput()
+					: result.textOutput();
+			return truncateOutput(CodeSessionErrors.describe(output));
 		} catch (Exception e) {
 			return "Error extracting text from PDF '" + filePath + "': " + e.getMessage();
 		}

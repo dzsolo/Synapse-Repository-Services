@@ -39,10 +39,8 @@ public class CodeInterpreterTools extends JSONEntityToolBase {
 		}
 
 		CodeExecutionResult result = codeInterpreterClient.executeCode(sessionId, "python", request.getScript());
-		if (result.isError()) {
-			return truncateOutput("Error: " + result.textOutput());
-		}
-		return truncateOutput(result.textOutput());
+		String output = result.isError() ? "Error: " + result.textOutput() : result.textOutput();
+		return truncateOutput(CodeSessionErrors.describe(output));
 	}
 
 	String truncateOutput(String output) {

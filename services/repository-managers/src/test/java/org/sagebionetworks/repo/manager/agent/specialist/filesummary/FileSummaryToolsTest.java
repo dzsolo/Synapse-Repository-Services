@@ -22,6 +22,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.sagebionetworks.repo.manager.agent.AgentToolContextKey;
 import org.sagebionetworks.repo.manager.config.ManagerConfiguration;
+import org.sagebionetworks.repo.manager.agent.CodeSessionErrors;
 import org.sagebionetworks.repo.manager.agent.CodeSessionSupplier;
 import org.springaicommunity.agentcore.codeinterpreter.AgentCoreCodeInterpreterClient;
 import org.springaicommunity.agentcore.codeinterpreter.CodeExecutionResult;
@@ -133,6 +134,33 @@ public class FileSummaryToolsTest {
 
 		assertTrue(response.contains("Error inspecting file 'secret.csv'"));
 		assertTrue(response.contains("PermissionError: denied"));
+	}
+
+	@Test
+	public void testInspectFileWithSessionNotActive() {
+		CodeExecutionResult result = new CodeExecutionResult(
+				"Code interpreter session 01ABC is not active", true, List.of());
+		when(mockCodeInterpreterClient.executeCode(eq("session-123"), eq("python"),
+				org.mockito.ArgumentMatchers.anyString())).thenReturn(result);
+
+		// call under test
+		String response = tools.inspectFile("attachments/samples.csv", toolContextWithSession);
+
+		assertEquals(CodeSessionErrors.SESSION_ENDED_MESSAGE, response);
+	}
+
+	@Test
+	public void testInspectFileWithMissingAttachment() {
+		CodeExecutionResult result = new CodeExecutionResult("FILE_NOT_FOUND: attachments/samples.csv", false,
+				List.of());
+		when(mockCodeInterpreterClient.executeCode(eq("session-123"), eq("python"),
+				org.mockito.ArgumentMatchers.anyString())).thenReturn(result);
+
+		// call under test
+		String response = tools.inspectFile("attachments/samples.csv", toolContextWithSession);
+
+		assertEquals(CodeSessionErrors.MISSING_ATTACHMENT_NOTE + "\nFILE_NOT_FOUND: attachments/samples.csv",
+				response);
 	}
 
 	@Test

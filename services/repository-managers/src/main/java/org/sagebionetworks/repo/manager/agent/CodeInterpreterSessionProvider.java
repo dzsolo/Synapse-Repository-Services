@@ -17,9 +17,13 @@ import software.amazon.awssdk.services.bedrockagentcore.model.ListCodeInterprete
  * name is derived from the Synapse {@code AgentSession.sessionId}; the same name resolves to the same
  * session across workers and chat turns.
  * <p>
- * Reuse works by listing sessions filtered to {@code READY}: a timed-out session (AgentCore's own idle
- * timeout, default 900s) has left {@code READY}, so it is skipped and a fresh one is created — expiry
- * handling is automatic, with no reaper worker and no explicit terminate call.
+ * AgentCore terminates a session {@code sessionTimeoutSeconds} after it is created, regardless of
+ * activity (the client's default, 900s, applies). Reuse works by listing sessions filtered to
+ * {@code READY}: a terminated session has left {@code READY}, so it is skipped and a fresh one is
+ * created on the next lookup, with no reaper worker and no explicit terminate call. A replacement
+ * session starts empty: files staged into the terminated session, including chat attachments, are not
+ * carried over, and a session that terminates during a turn is not replaced within that turn
+ * (PLFM-10247).
  */
 @Service
 public class CodeInterpreterSessionProvider {

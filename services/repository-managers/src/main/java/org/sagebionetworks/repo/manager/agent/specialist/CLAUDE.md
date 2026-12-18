@@ -68,6 +68,8 @@ String sessionId = CodeSessionSupplier.resolveSessionId(toolContext);
 
 `CodeSessionSupplier.resolveSessionId(...)` invokes the `CodeSessionSupplier` installed under `AgentToolContextKey.CODE_SESSION_SUPPLIER` — a lazy, memoizing supplier on the interactive Curie path, or a constant supplier over an already-started session (`CodeSessionSupplier.of(sessionId)`) on the batch and delegated-specialist paths. Never read a session-id key directly; always resolve through this method.
 
+**Code sessions have a hard lifetime.** AgentCore terminates a session `sessionTimeoutSeconds` (900s by default) after creation, even while it is in use, and deletes every file in it, including staged attachments. The resolved id is not refreshed within a turn, so every later call against an ended session fails with `Code interpreter session ... is not active`. A tool that returns code-interpreter output to the model passes it through `CodeSessionErrors.describe(...)`, which turns that failure, and a missing attachment, into guidance the model can act on (PLFM-10247).
+
 ### `ToolResponse<T>` for structured results with error handling
 
 Tools that return rich domain objects should wrap them in `ToolResponse<T extends JSONEntity>`. This provides a uniform JSON envelope that the LLM can parse:
