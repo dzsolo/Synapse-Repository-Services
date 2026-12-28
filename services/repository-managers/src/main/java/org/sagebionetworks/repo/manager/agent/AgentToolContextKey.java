@@ -12,8 +12,34 @@ import org.springframework.ai.chat.model.ToolContext;
  */
 public enum AgentToolContextKey {
 
-	/** The {@link org.sagebionetworks.repo.model.UserInfo} of the caller driving the agent. */
+	/**
+	 * The {@link org.sagebionetworks.repo.model.UserInfo} every tool acts as. On an interactive turn this is the
+	 * run-as user for the session's {@link #ACCESS_LEVEL}: the anonymous user for
+	 * {@link org.sagebionetworks.repo.model.agent.AgentAccessLevel#PUBLICLY_ACCESSIBLE}, otherwise the session
+	 * owner.
+	 */
 	USER_INFO("userInfo"),
+
+	/**
+	 * The ID of the user who started the agent session. Unlike {@link #USER_INFO}, it does not depend on the
+	 * session's access level, so it identifies durable per-user state such as the Curie conversation.
+	 */
+	SESSION_OWNER_ID("sessionOwnerId"),
+
+	/**
+	 * The {@link org.sagebionetworks.repo.model.agent.AgentAccessLevel} of the session. A tool that
+	 * {@link org.sagebionetworks.repo.manager.agent.tool.JSONEntityTool#requiresWriteAccess() requires write
+	 * access} is refused unless it is
+	 * {@link org.sagebionetworks.repo.model.agent.AgentAccessLevel#WRITE_YOUR_PRIVATE_DATA}; when absent, write
+	 * tools are refused.
+	 */
+	ACCESS_LEVEL("accessLevel"),
+
+	/**
+	 * {@link Boolean#TRUE} when {@link org.sagebionetworks.repo.model.feature.Feature#ALLOW_AGENT_WRITES} is
+	 * enabled for the turn. Write tools are refused unless it is true.
+	 */
+	AGENT_WRITES_ENABLED("agentWritesEnabled"),
 
 	/**
 	 * A {@link CodeSessionSupplier} for the AWS Bedrock AgentCore code interpreter session the agent's

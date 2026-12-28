@@ -13,8 +13,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.sagebionetworks.repo.manager.agent.AgentToolContextKey;
 import org.sagebionetworks.repo.manager.agent.specialist.ToolResponse;
 import org.sagebionetworks.repo.model.Folder;
+import org.sagebionetworks.repo.model.agent.AgentAccessLevel;
 import org.sagebionetworks.repo.model.file.S3FileHandle;
 import org.sagebionetworks.repo.model.jdo.JDOSecondaryPropertyUtils;
 import org.springframework.ai.chat.model.ToolContext;
@@ -250,5 +252,118 @@ public class JSONEntityToolBaseTest {
 		assertEquals(folder, tool.getEntity());
 		assertNull(tool.getContext());
 		assertNotNull(result);
+	}
+
+	@Test
+	public void testCallWithWriteToolAndWriteAccess() {
+		ExampleWriteJSONEntityTool writeTool = new ExampleWriteJSONEntityTool();
+
+		// call under test
+		String result = writeCallback(writeTool, "writeValue").call("{\"value\": \"x\"}",
+				context(AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA, true));
+
+		assertEquals("wrote x", result);
+		assertEquals(1, writeTool.getWriteCount());
+	}
+
+	@Test
+	public void testCallWithWriteToolAndPublicAccess() {
+		ExampleWriteJSONEntityTool writeTool = new ExampleWriteJSONEntityTool();
+
+		// call under test
+		String result = writeCallback(writeTool, "writeValue").call("{\"value\": \"x\"}",
+				context(AgentAccessLevel.PUBLICLY_ACCESSIBLE, true));
+
+		assertEquals(accessLevelRefusal("PUBLICLY_ACCESSIBLE"), result);
+		assertEquals(0, writeTool.getWriteCount());
+	}
+
+	@Test
+	public void testCallWithWriteToolAndReadAccess() {
+		ExampleWriteJSONEntityTool writeTool = new ExampleWriteJSONEntityTool();
+
+		// call under test
+		String result = writeCallback(writeTool, "writeValue").call("{\"value\": \"x\"}",
+				context(AgentAccessLevel.READ_YOUR_PRIVATE_DATA, true));
+
+		assertEquals(accessLevelRefusal("READ_YOUR_PRIVATE_DATA"), result);
+		assertEquals(0, writeTool.getWriteCount());
+	}
+
+	@Test
+	public void testCallWithWriteToolAndWritesDisabled() {
+		ExampleWriteJSONEntityTool writeTool = new ExampleWriteJSONEntityTool();
+
+		// call under test
+		String result = writeCallback(writeTool, "writeValue").call("{\"value\": \"x\"}",
+				context(AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA, false));
+
+		assertEquals(WRITES_DISABLED, result);
+		assertEquals(0, writeTool.getWriteCount());
+	}
+
+	@Test
+	public void testCallWithWriteToolAndNoAccessKeys() {
+		ExampleWriteJSONEntityTool writeTool = new ExampleWriteJSONEntityTool();
+
+		// call under test
+		String result = writeCallback(writeTool, "writeValue").call("{\"value\": \"x\"}",
+				new ToolContext(Map.of()));
+
+		assertEquals(WRITES_DISABLED, result);
+		assertEquals(0, writeTool.getWriteCount());
+	}
+
+	@Test
+	public void testCallWithWriteToolAndNullContext() {
+		ExampleWriteJSONEntityTool writeTool = new ExampleWriteJSONEntityTool();
+
+		// call under test
+		String result = writeCallback(writeTool, "writeValue").call("{\"value\": \"x\"}", null);
+
+		assertEquals(WRITES_DISABLED, result);
+		assertEquals(0, writeTool.getWriteCount());
+	}
+
+	@Test
+	public void testCallWithWriteToolAndNoAccessLevel() {
+		ExampleWriteJSONEntityTool writeTool = new ExampleWriteJSONEntityTool();
+
+		// call under test
+		String result = writeCallback(writeTool, "writeValue").call("{\"value\": \"x\"}",
+				new ToolContext(Map.of(AgentToolContextKey.AGENT_WRITES_ENABLED.getKey(), true)));
+
+		assertEquals(accessLevelRefusal("null"), result);
+		assertEquals(0, writeTool.getWriteCount());
+	}
+
+	@Test
+	public void testCallWithReadToolAndPublicAccessAndWritesDisabled() {
+		ExampleWriteJSONEntityTool writeTool = new ExampleWriteJSONEntityTool();
+
+		// call under test: a tool that does not require write access runs at any level.
+		String result = writeCallback(writeTool, "readValue").call("{}",
+				context(AgentAccessLevel.PUBLICLY_ACCESSIBLE, false));
+
+		assertEquals("read", result);
+		assertEquals(1, writeTool.getReadCount());
+	}
+
+	private static final String WRITES_DISABLED = "The feature to allow agents to write to Synapse is currently disabled.";
+
+	private static String accessLevelRefusal(String level) {
+		return "Calling tool 'writeValue' requires an access level of 'WRITE_YOUR_PRIVATE_DATA'. The current session "
+				+ "has an access level of '" + level + "'. Please inform the user that they will need to change the "
+				+ "access level of this session to be 'WRITE_YOUR_PRIVATE_DATA' before this tool may be called.";
+	}
+
+	private static ToolContext context(AgentAccessLevel level, boolean writesEnabled) {
+		return new ToolContext(Map.of(AgentToolContextKey.ACCESS_LEVEL.getKey(), level,
+				AgentToolContextKey.AGENT_WRITES_ENABLED.getKey(), writesEnabled));
+	}
+
+	private static ToolCallback writeCallback(ExampleWriteJSONEntityTool writeTool, String name) {
+		return writeTool.getToolCallbacks().stream().filter(c -> name.equals(c.getToolDefinition().name()))
+				.findFirst().orElseThrow();
 	}
 }

@@ -10,7 +10,6 @@ import org.sagebionetworks.repo.manager.agent.AgentToolContextKey;
 import org.sagebionetworks.repo.manager.agent.CodeInterpreterSessionProvider;
 import org.sagebionetworks.repo.manager.agent.CodeInterpreterTools;
 import org.sagebionetworks.repo.manager.agent.CodeSessionSupplier;
-import org.sagebionetworks.repo.model.UserInfo;
 import org.sagebionetworks.repo.model.agent.AgentChatAttachmentStatus;
 import org.sagebionetworks.util.ValidateArgument;
 import org.springframework.ai.bedrock.converse.BedrockChatOptions;
@@ -67,7 +66,7 @@ public class CurieSupervisor implements Agent {
 
 	/**
 	 * Conversation context is durable and cross-machine: it is keyed by a conversation id derived from
-	 * the {@link AgentToolContextKey#USER_INFO caller} and the durable
+	 * the {@link AgentToolContextKey#SESSION_OWNER_ID session owner} and the durable
 	 * {@link AgentToolContextKey#CHAT_SESSION_ID chat session id}, so a later turn on a different worker
 	 * continues the same conversation. Both are required for this reason. The
 	 * {@link AgentToolContextKey#GRID_SESSION_CONTEXT grid context} and the optional
@@ -83,14 +82,14 @@ public class CurieSupervisor implements Agent {
 	 */
 	@Override
 	public ChatClientRequestSpec prepareChatClientRequestSpec(String message, ToolContext context) {
-		UserInfo user = (UserInfo) AgentToolContextKey.USER_INFO.get(context);
+		Long sessionOwnerId = (Long) AgentToolContextKey.SESSION_OWNER_ID.get(context);
 		String chatSessionId = (String) AgentToolContextKey.CHAT_SESSION_ID.get(context);
-		ValidateArgument.required(user, "user");
-		ValidateArgument.required(user.getId(), "user.getId()");
+		ValidateArgument.required(sessionOwnerId, "sessionOwnerId");
 		ValidateArgument.requiredNotBlank(chatSessionId, "chatSessionId");
-		// AgentCore Memory parses this as actorId:sessionId — the user is the actor, the durable
-		// Synapse chat session is the session.
-		String conversationId = user.getId() + ":" + chatSessionId;
+		// AgentCore Memory parses this as actorId:sessionId — the session owner is the actor, the durable
+		// Synapse chat session is the session. The owner, not the run-as user, is the actor so that changing
+		// the session's access level keeps the same conversation.
+		String conversationId = sessionOwnerId + ":" + chatSessionId;
 
 		// Add the lazy, memoizing code-session supplier so the shared session is created only on the
 		// first code activity of the turn. The rest of the caller-supplied context flows through to the

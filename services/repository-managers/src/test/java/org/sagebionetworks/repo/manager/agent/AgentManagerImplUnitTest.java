@@ -770,7 +770,9 @@ public class AgentManagerImplUnitTest {
 	public void testInvokeAgentWithExperimentalGridContext() {
 		GridAgentSessionContext gridContext = new GridAgentSessionContext().setGridSessionId("grid123")
 				.setExperimental(true);
-		session.setSessionContext(gridContext);
+		session.setSessionContext(gridContext).setStartedBy(sageUser.getId())
+				.setAgentAccessLevel(AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA);
+		when(mockFeatureManager.isFeatureEnabled(Feature.ALLOW_AGENT_WRITES)).thenReturn(true);
 		doReturn(session).when(manager).getAndValidateAgentSession(sageUser, sessionId);
 		when(mockAttachmentStager.stageAttachments(eq(sageUser), eq(sessionId), any())).thenReturn(List.of());
 		when(mockCurieSupervisorFactory.create()).thenReturn(mockCurieSupervisor);
@@ -787,16 +789,117 @@ public class AgentManagerImplUnitTest {
 		// (here empty) staged attachments.
 		ToolContext toolContext = contextCaptor.getValue();
 		assertEquals(sageUser, AgentToolContextKey.USER_INFO.get(toolContext));
+		assertEquals(sageUser.getId(), AgentToolContextKey.SESSION_OWNER_ID.get(toolContext));
+		assertEquals(AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA, AgentToolContextKey.ACCESS_LEVEL.get(toolContext));
+		assertEquals(true, AgentToolContextKey.AGENT_WRITES_ENABLED.get(toolContext));
 		assertEquals(sessionId, AgentToolContextKey.CHAT_SESSION_ID.get(toolContext));
 		assertEquals(gridContext, AgentToolContextKey.GRID_SESSION_CONTEXT.get(toolContext));
 		assertEquals(List.of(), AgentToolContextKey.STAGED_ATTACHMENTS.get(toolContext));
 	}
 
 	@Test
+	public void testInvokeAgentWithExperimentalGridContextAndPublicAccess() {
+		GridAgentSessionContext gridContext = new GridAgentSessionContext().setGridSessionId("grid123")
+				.setExperimental(true);
+		session.setSessionContext(gridContext).setStartedBy(sageUser.getId())
+				.setAgentAccessLevel(AgentAccessLevel.PUBLICLY_ACCESSIBLE);
+		doReturn(session).when(manager).getAndValidateAgentSession(sageUser, sessionId);
+		sageUser.setRealmAnonymousUserId(anonymousUserId);
+		when(mockUserManager.getUserInfo(sageUser.getId())).thenReturn(sageUser);
+		when(mockUserManager.getUserInfo(anonymousUserId)).thenReturn(anonymous);
+		when(mockFeatureManager.isFeatureEnabled(Feature.ALLOW_AGENT_WRITES)).thenReturn(true);
+		when(mockAttachmentStager.stageAttachments(eq(sageUser), eq(sessionId), any())).thenReturn(List.of());
+		when(mockCurieSupervisorFactory.create()).thenReturn(mockCurieSupervisor);
+		ArgumentCaptor<ToolContext> contextCaptor = ArgumentCaptor.forClass(ToolContext.class);
+		when(mockCurieSupervisor.chat(eq(inputText), contextCaptor.capture())).thenReturn("curie-answer");
+
+		// call under test
+		manager.invokeAgent(sageUser, jobId, chatRequest);
+
+		// Tools act as the anonymous user, while the conversation stays keyed on the session owner.
+		ToolContext toolContext = contextCaptor.getValue();
+		assertEquals(anonymous, AgentToolContextKey.USER_INFO.get(toolContext));
+		assertEquals(sageUser.getId(), AgentToolContextKey.SESSION_OWNER_ID.get(toolContext));
+		assertEquals(AgentAccessLevel.PUBLICLY_ACCESSIBLE, AgentToolContextKey.ACCESS_LEVEL.get(toolContext));
+	}
+
+	@Test
+	public void testInvokeAgentWithExperimentalGridContextAndReadAccess() {
+		GridAgentSessionContext gridContext = new GridAgentSessionContext().setGridSessionId("grid123")
+				.setExperimental(true);
+		session.setSessionContext(gridContext).setStartedBy(sageUser.getId())
+				.setAgentAccessLevel(AgentAccessLevel.READ_YOUR_PRIVATE_DATA);
+		doReturn(session).when(manager).getAndValidateAgentSession(sageUser, sessionId);
+		when(mockFeatureManager.isFeatureEnabled(Feature.ALLOW_AGENT_WRITES)).thenReturn(true);
+		when(mockAttachmentStager.stageAttachments(eq(sageUser), eq(sessionId), any())).thenReturn(List.of());
+		when(mockCurieSupervisorFactory.create()).thenReturn(mockCurieSupervisor);
+		ArgumentCaptor<ToolContext> contextCaptor = ArgumentCaptor.forClass(ToolContext.class);
+		when(mockCurieSupervisor.chat(eq(inputText), contextCaptor.capture())).thenReturn("curie-answer");
+
+		// call under test
+		manager.invokeAgent(sageUser, jobId, chatRequest);
+
+		ToolContext toolContext = contextCaptor.getValue();
+		assertEquals(sageUser, AgentToolContextKey.USER_INFO.get(toolContext));
+		assertEquals(AgentAccessLevel.READ_YOUR_PRIVATE_DATA, AgentToolContextKey.ACCESS_LEVEL.get(toolContext));
+		verifyNoInteractions(mockUserManager);
+	}
+
+	@Test
+	public void testInvokeAgentWithExperimentalGridContextAndAgentWritesDisabled() {
+		GridAgentSessionContext gridContext = new GridAgentSessionContext().setGridSessionId("grid123")
+				.setExperimental(true);
+		session.setSessionContext(gridContext).setStartedBy(sageUser.getId())
+				.setAgentAccessLevel(AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA);
+		doReturn(session).when(manager).getAndValidateAgentSession(sageUser, sessionId);
+		when(mockFeatureManager.isFeatureEnabled(Feature.ALLOW_AGENT_WRITES)).thenReturn(false);
+		when(mockAttachmentStager.stageAttachments(eq(sageUser), eq(sessionId), any())).thenReturn(List.of());
+		when(mockCurieSupervisorFactory.create()).thenReturn(mockCurieSupervisor);
+		ArgumentCaptor<ToolContext> contextCaptor = ArgumentCaptor.forClass(ToolContext.class);
+		when(mockCurieSupervisor.chat(eq(inputText), contextCaptor.capture())).thenReturn("curie-answer");
+
+		// call under test
+		manager.invokeAgent(sageUser, jobId, chatRequest);
+
+		assertEquals(false, AgentToolContextKey.AGENT_WRITES_ENABLED.get(contextCaptor.getValue()));
+	}
+
+	@Test
+	public void testGetRunAsUserInfoWithWriteAccess() {
+		session.setStartedBy(sageUser.getId()).setAgentAccessLevel(AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA);
+
+		// call under test
+		assertEquals(sageUser, manager.getRunAsUserInfo(sageUser, session));
+		verifyNoInteractions(mockUserManager);
+	}
+
+	@Test
+	public void testGetRunAsUserInfoWithPublicAccess() {
+		session.setStartedBy(sageUser.getId()).setAgentAccessLevel(AgentAccessLevel.PUBLICLY_ACCESSIBLE);
+		sageUser.setRealmAnonymousUserId(anonymousUserId);
+		when(mockUserManager.getUserInfo(sageUser.getId())).thenReturn(sageUser);
+		when(mockUserManager.getUserInfo(anonymousUserId)).thenReturn(anonymous);
+
+		// call under test
+		assertEquals(anonymous, manager.getRunAsUserInfo(sageUser, session));
+	}
+
+	@Test
+	public void testGetRunAsUserInfoWithAnonymousOwner() {
+		session.setStartedBy(anonymousUserId).setAgentAccessLevel(AgentAccessLevel.PUBLICLY_ACCESSIBLE);
+		when(mockUserManager.getUserInfo(anonymousUserId)).thenReturn(anonymous);
+
+		// call under test: an anonymous owner already is the run-as user.
+		assertEquals(anonymous, manager.getRunAsUserInfo(anonymous, session));
+	}
+
+	@Test
 	public void testInvokeAgentWithExperimentalGridContextAndTraceEnabled() {
 		GridAgentSessionContext gridContext = new GridAgentSessionContext().setGridSessionId("grid123")
 				.setExperimental(true);
-		session.setSessionContext(gridContext);
+		session.setSessionContext(gridContext).setStartedBy(sageUser.getId())
+				.setAgentAccessLevel(AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA);
+		when(mockFeatureManager.isFeatureEnabled(Feature.ALLOW_AGENT_WRITES)).thenReturn(true);
 		chatRequest.setEnableTrace(true);
 		doReturn(session).when(manager).getAndValidateAgentSession(sageUser, sessionId);
 		when(mockAttachmentStager.stageAttachments(eq(sageUser), eq(sessionId), any())).thenReturn(List.of());
@@ -821,7 +924,9 @@ public class AgentManagerImplUnitTest {
 	public void testInvokeAgentWithExperimentalGridContextAndTraceDisabled() {
 		GridAgentSessionContext gridContext = new GridAgentSessionContext().setGridSessionId("grid123")
 				.setExperimental(true);
-		session.setSessionContext(gridContext);
+		session.setSessionContext(gridContext).setStartedBy(sageUser.getId())
+				.setAgentAccessLevel(AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA);
+		when(mockFeatureManager.isFeatureEnabled(Feature.ALLOW_AGENT_WRITES)).thenReturn(true);
 		chatRequest.setEnableTrace(false);
 		doReturn(session).when(manager).getAndValidateAgentSession(sageUser, sessionId);
 		when(mockAttachmentStager.stageAttachments(eq(sageUser), eq(sessionId), any())).thenReturn(List.of());
@@ -840,7 +945,9 @@ public class AgentManagerImplUnitTest {
 	public void testInvokeAgentWithExperimentalGridContextAndAttachments() {
 		GridAgentSessionContext gridContext = new GridAgentSessionContext().setGridSessionId("grid123")
 				.setExperimental(true);
-		session.setSessionContext(gridContext);
+		session.setSessionContext(gridContext).setStartedBy(sageUser.getId())
+				.setAgentAccessLevel(AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA);
+		when(mockFeatureManager.isFeatureEnabled(Feature.ALLOW_AGENT_WRITES)).thenReturn(true);
 		FileHandleAssociation stagedAssociation = new FileHandleAssociation().setFileHandleId("1")
 				.setAssociateObjectType(FileHandleAssociateType.FileEntity).setAssociateObjectId("syn1");
 		FileHandleAssociation failedAssociation = new FileHandleAssociation().setFileHandleId("2")

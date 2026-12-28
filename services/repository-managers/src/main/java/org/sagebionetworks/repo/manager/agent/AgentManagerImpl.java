@@ -257,7 +257,11 @@ public class AgentManagerImpl implements AgentManager {
 			// interpreter session lazily, and flows the grid context, trace callback, and staged attachments
 			// through to its specialists. A null trace callback (trace disabled) is simply omitted.
 			Map<String, Object> toolContext = new HashMap<>();
-			AgentToolContextKey.USER_INFO.put(toolContext, userInfo);
+			AgentToolContextKey.USER_INFO.put(toolContext, getRunAsUserInfo(userInfo, session));
+			AgentToolContextKey.SESSION_OWNER_ID.put(toolContext, userInfo.getId());
+			AgentToolContextKey.ACCESS_LEVEL.put(toolContext, session.getAgentAccessLevel());
+			AgentToolContextKey.AGENT_WRITES_ENABLED.put(toolContext,
+					featureManager.isFeatureEnabled(Feature.ALLOW_AGENT_WRITES));
 			AgentToolContextKey.CHAT_SESSION_ID.put(toolContext, session.getSessionId());
 			AgentToolContextKey.GRID_SESSION_CONTEXT.put(toolContext, gridContext);
 			AgentToolContextKey.STAGED_ATTACHMENTS.put(toolContext, stagedAttachments);
@@ -271,6 +275,16 @@ public class AgentManagerImpl implements AgentManager {
 		}
 		String responseText = invokeAgentWithText(jobId, session, request);
 		return new AgentChatResponse().setResponseText(responseText).setSessionId(request.getSessionId());
+	}
+
+	/**
+	 * @param sessionOwner The user who started the session, and who is making this request.
+	 * @return The user the agent's tools act as for this session, by the {@link #getRunAsUser(AgentSession)}
+	 *         rule: the anonymous user for a PUBLICLY_ACCESSIBLE session, otherwise the session owner.
+	 */
+	UserInfo getRunAsUserInfo(UserInfo sessionOwner, AgentSession session) {
+		Long runAsUserId = getRunAsUser(session);
+		return sessionOwner.getId().equals(runAsUserId) ? sessionOwner : userManager.getUserInfo(runAsUserId);
 	}
 
 	/**

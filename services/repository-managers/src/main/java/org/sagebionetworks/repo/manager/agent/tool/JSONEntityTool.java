@@ -47,4 +47,12 @@ public @interface JSONEntityTool {
 	 * model.
 	 */
 	boolean returnDirect() default false;
+
+	/**
+	 * Whether the tool changes data in Synapse. A write tool runs only in a session with access level
+	 * {@link org.sagebionetworks.repo.model.agent.AgentAccessLevel#WRITE_YOUR_PRIVATE_DATA} while
+	 * {@link org.sagebionetworks.repo.model.feature.Feature#ALLOW_AGENT_WRITES} is enabled; otherwise the model
+	 * receives an error explaining why the tool was refused.
+	 */
+	boolean requiresWriteAccess() default false;
 }

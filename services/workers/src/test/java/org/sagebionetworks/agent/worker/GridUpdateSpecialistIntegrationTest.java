@@ -39,6 +39,7 @@ import org.sagebionetworks.repo.model.AuthorizationConstants.BOOTSTRAP_PRINCIPAL
 import org.sagebionetworks.repo.model.Project;
 import org.sagebionetworks.repo.model.RecordSet;
 import org.sagebionetworks.repo.model.UserInfo;
+import org.sagebionetworks.repo.model.agent.AgentAccessLevel;
 import org.sagebionetworks.repo.model.agent.GridAgentSessionContext;
 import org.sagebionetworks.repo.model.entity.BindSchemaToEntityRequest;
 import org.sagebionetworks.repo.model.file.S3FileHandle;
@@ -441,6 +442,8 @@ public class GridUpdateSpecialistIntegrationTest {
 		Map<String, Object> context = new HashMap<>();
 		AgentToolContextKey.USER_INFO.put(context, admin);
 		AgentToolContextKey.GRID_SESSION_CONTEXT.put(context, gridContext);
+		AgentToolContextKey.ACCESS_LEVEL.put(context, AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA);
+		AgentToolContextKey.AGENT_WRITES_ENABLED.put(context, true);
 		return new ToolContext(context);
 	}
 

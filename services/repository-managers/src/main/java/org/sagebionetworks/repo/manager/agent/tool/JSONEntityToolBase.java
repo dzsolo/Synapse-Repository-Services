@@ -10,7 +10,9 @@ import java.util.Iterator;
 import java.util.List;
 
 import org.json.JSONObject;
+import org.sagebionetworks.repo.manager.agent.AgentToolContextKey;
 import org.sagebionetworks.repo.manager.agent.specialist.JSONEntityResultConverter;
+import org.sagebionetworks.repo.model.agent.AgentAccessLevel;
 import org.sagebionetworks.repo.model.jdo.JDOSecondaryPropertyUtils;
 import org.sagebionetworks.schema.adapter.JSONEntity;
 import org.springframework.ai.chat.model.ToolContext;
@@ -100,7 +102,7 @@ public abstract class JSONEntityToolBase {
 							.setToolDefinition(DefaultToolDefinition.builder().name(name)
 									.description(toolAnno.description()).inputSchema(generateInputSchema(method)).build())
 							.setToolMetadata(ToolMetadata.builder().returnDirect(toolAnno.returnDirect()).build())
-							.setToolMethod(method).build()));
+							.setToolMethod(method).setRequiresWriteAccess(toolAnno.requiresWriteAccess()).build()));
 				}
 			}
 		}
@@ -196,12 +198,38 @@ public abstract class JSONEntityToolBase {
 		return scalars;
 	}
 
+	/**
+	 * @return Why a tool that {@link JSONEntityTool#requiresWriteAccess() requires write access} may not run in
+	 *         the given context, or null when it may run. It may run only when
+	 *         {@link AgentToolContextKey#AGENT_WRITES_ENABLED} is true and
+	 *         {@link AgentToolContextKey#ACCESS_LEVEL} is {@link AgentAccessLevel#WRITE_YOUR_PRIVATE_DATA}.
+	 */
+	static String writeAccessRefusal(String toolName, @Nullable ToolContext toolContext) {
+		// Fails closed: a context without these keys, such as a batch job's, cannot run write tools. The checks
+		// and messages match the Bedrock agent path (AgentManagerImpl.handleEvent).
+		Object writesEnabled = toolContext == null ? null : AgentToolContextKey.AGENT_WRITES_ENABLED.get(toolContext);
+		if (!Boolean.TRUE.equals(writesEnabled)) {
+			return "The feature to allow agents to write to Synapse is currently disabled.";
+		}
+		Object accessLevel = AgentToolContextKey.ACCESS_LEVEL.get(toolContext);
+		if (!AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA.equals(accessLevel)) {
+			return String.format(
+					"Calling tool '%s' requires an access level of '%s'. The current session has an access level of '%s'. "
+							+ "Please inform the user that they will need to change the access level of this session to be '%s' "
+							+ "before this tool may be called.",
+					toolName, AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA, accessLevel,
+					AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA);
+		}
+		return null;
+	}
+
 	private class Builder {
 
 		private ToolDefinition toolDefinition;
 		private ToolMetadata toolMetadata;
 		private Method toolMethod;
 		private Object toolObject;
+		private boolean requiresWriteAccess;
 
 		public ToolCallback build() {
 			return new ToolCallback() {
@@ -223,6 +251,14 @@ public abstract class JSONEntityToolBase {
 
 				@Override
 				public String call(String toolInput, @Nullable ToolContext toolContext) {
+					if (requiresWriteAccess) {
+						String refusal = writeAccessRefusal(toolDefinition.name(), toolContext);
+						if (refusal != null) {
+							// Returned to the model like any tool error, so it can tell the user why the change
+							// was not made.
+							return refusal;
+						}
+					}
 					Object[] arguments;
 					try {
 						arguments = marshalArguments(toolInput, toolContext);
@@ -387,6 +423,11 @@ public abstract class JSONEntityToolBase {
 
 		public Builder setToolObject(Object toolObject) {
 			this.toolObject = toolObject;
+			return this;
+		}
+
+		public Builder setRequiresWriteAccess(boolean requiresWriteAccess) {
+			this.requiresWriteAccess = requiresWriteAccess;
 			return this;
 		}
 

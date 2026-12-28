@@ -28,6 +28,7 @@ import org.sagebionetworks.repo.manager.agent.specialist.ToolResponse;
 import org.sagebionetworks.repo.manager.grid.GridManager;
 import org.sagebionetworks.repo.manager.grid.internal.replica.model.GridHeader;
 import org.sagebionetworks.repo.manager.grid.internal.replica.view.GridReplicaViewManager;
+import org.sagebionetworks.repo.model.agent.AgentAccessLevel;
 import org.sagebionetworks.repo.model.agent.GridAgentSessionContext;
 import org.sagebionetworks.repo.model.grid.EventSource;
 import org.sagebionetworks.repo.model.grid.GridConnectionInfo;
@@ -69,7 +70,9 @@ public class GridUpdateToolsTest {
 	public void before() {
 		gridContext = new GridAgentSessionContext().setGridSessionId(GRID_SESSION_ID)
 				.setUsersReplicaId(USERS_REPLICA_ID).setAgentsReplicaId(AGENTS_REPLICA_ID);
-		toolContext = new ToolContext(Map.of(AgentToolContextKey.GRID_SESSION_CONTEXT.getKey(), gridContext));
+		toolContext = new ToolContext(Map.of(AgentToolContextKey.GRID_SESSION_CONTEXT.getKey(), gridContext,
+				AgentToolContextKey.ACCESS_LEVEL.getKey(), AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA,
+				AgentToolContextKey.AGENT_WRITES_ENABLED.getKey(), true));
 	}
 
 	/**
@@ -173,7 +176,10 @@ public class GridUpdateToolsTest {
 
 	@Test
 	public void testUpdateGridWithNoContext() {
-		ToolContext emptyContext = new ToolContext(Map.of());
+		// Writes are allowed, so the tool itself runs and reports the missing grid session context.
+		ToolContext emptyContext = new ToolContext(Map.of(
+				AgentToolContextKey.ACCESS_LEVEL.getKey(), AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA,
+				AgentToolContextKey.AGENT_WRITES_ENABLED.getKey(), true));
 
 		String update = "{\"update\":{\"batch\":[]}}";
 
@@ -181,6 +187,47 @@ public class GridUpdateToolsTest {
 		String response = updateGridCallback().call(update, emptyContext);
 
 		assertEquals("No grid session context available", new JSONObject(response).getString("errorMessage"));
+		verifyNoInteractions(mockGridManager, mockGridViewManager);
+	}
+
+	@Test
+	public void testUpdateGridWithPublicAccessLevel() {
+		ToolContext publicContext = new ToolContext(Map.of(AgentToolContextKey.GRID_SESSION_CONTEXT.getKey(),
+				gridContext, AgentToolContextKey.ACCESS_LEVEL.getKey(), AgentAccessLevel.PUBLICLY_ACCESSIBLE,
+				AgentToolContextKey.AGENT_WRITES_ENABLED.getKey(), true));
+
+		// call under test
+		String response = updateGridCallback().call("{\"update\":{\"batch\":[]}}", publicContext);
+
+		assertTrue(response.startsWith("Calling tool 'updateGrid' requires an access level of 'WRITE_YOUR_PRIVATE_DATA'. "
+				+ "The current session has an access level of 'PUBLICLY_ACCESSIBLE'."), response);
+		verifyNoInteractions(mockGridManager, mockGridViewManager);
+	}
+
+	@Test
+	public void testUpdateGridWithReadAccessLevel() {
+		ToolContext readContext = new ToolContext(Map.of(AgentToolContextKey.GRID_SESSION_CONTEXT.getKey(),
+				gridContext, AgentToolContextKey.ACCESS_LEVEL.getKey(), AgentAccessLevel.READ_YOUR_PRIVATE_DATA,
+				AgentToolContextKey.AGENT_WRITES_ENABLED.getKey(), true));
+
+		// call under test
+		String response = updateGridCallback().call("{\"update\":{\"batch\":[]}}", readContext);
+
+		assertTrue(response.startsWith("Calling tool 'updateGrid' requires an access level of 'WRITE_YOUR_PRIVATE_DATA'. "
+				+ "The current session has an access level of 'READ_YOUR_PRIVATE_DATA'."), response);
+		verifyNoInteractions(mockGridManager, mockGridViewManager);
+	}
+
+	@Test
+	public void testUpdateGridWithAgentWritesDisabled() {
+		ToolContext disabledContext = new ToolContext(Map.of(AgentToolContextKey.GRID_SESSION_CONTEXT.getKey(),
+				gridContext, AgentToolContextKey.ACCESS_LEVEL.getKey(), AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA,
+				AgentToolContextKey.AGENT_WRITES_ENABLED.getKey(), false));
+
+		// call under test
+		String response = updateGridCallback().call("{\"update\":{\"batch\":[]}}", disabledContext);
+
+		assertEquals("The feature to allow agents to write to Synapse is currently disabled.", response);
 		verifyNoInteractions(mockGridManager, mockGridViewManager);
 	}
 

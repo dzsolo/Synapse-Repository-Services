@@ -68,7 +68,7 @@ public class GridUpdateTools extends JSONEntityToolBase {
 
 	@JSONEntityTool(name = "updateGrid", description = "Apply a structured batch of updates to the current grid "
 			+ "session. Each Update in 'update.batch' pairs a set of column value assignments with filters "
-			+ "selecting the rows to change.")
+			+ "selecting the rows to change.", requiresWriteAccess = true)
 	public ToolResponse<GridUpdateResponse> updateGrid(
 			@JSONEntityToolParam(schemaType = GridUpdateRequest.class,
 					description = "The batch of updates to apply to the current grid session.",
