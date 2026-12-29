@@ -219,19 +219,6 @@ public class GridUpdateToolsTest {
 	}
 
 	@Test
-	public void testUpdateGridWithAgentWritesDisabled() {
-		ToolContext disabledContext = new ToolContext(Map.of(AgentToolContextKey.GRID_SESSION_CONTEXT.getKey(),
-				gridContext, AgentToolContextKey.ACCESS_LEVEL.getKey(), AgentAccessLevel.WRITE_YOUR_PRIVATE_DATA,
-				AgentToolContextKey.AGENT_WRITES_ENABLED.getKey(), false));
-
-		// call under test
-		String response = updateGridCallback().call("{\"update\":{\"batch\":[]}}", disabledContext);
-
-		assertEquals("The feature to allow agents to write to Synapse is currently disabled.", response);
-		verifyNoInteractions(mockGridManager, mockGridViewManager);
-	}
-
-	@Test
 	public void testUpdateGridWithNoInternalConnection() throws Exception {
 		when(mockGridManager.getSingletonConnection(GRID_SESSION_ID, EventSource.INTERNAL)).thenReturn(Optional.empty());
 

@@ -279,12 +279,14 @@ public class AgentManagerImpl implements AgentManager {
 
 	/**
 	 * @param sessionOwner The user who started the session, and who is making this request.
-	 * @return The user the agent's tools act as for this session, by the {@link #getRunAsUser(AgentSession)}
-	 *         rule: the anonymous user for a PUBLICLY_ACCESSIBLE session, otherwise the session owner.
+	 * @return The user the agent's tools act as for this session, by the same rule as
+	 *         {@link #getRunAsUser(AgentSession)}: the anonymous user for a PUBLICLY_ACCESSIBLE session, otherwise
+	 *         the session owner.
 	 */
 	UserInfo getRunAsUserInfo(UserInfo sessionOwner, AgentSession session) {
-		Long runAsUserId = getRunAsUser(session);
-		return sessionOwner.getId().equals(runAsUserId) ? sessionOwner : userManager.getUserInfo(runAsUserId);
+		return AgentAccessLevel.PUBLICLY_ACCESSIBLE.equals(session.getAgentAccessLevel())
+				? userManager.getUserInfo(sessionOwner.getRealmAnonymousUserId())
+				: sessionOwner;
 	}
 
 	/**
