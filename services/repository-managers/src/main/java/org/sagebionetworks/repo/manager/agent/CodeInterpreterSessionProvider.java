@@ -22,8 +22,7 @@ import software.amazon.awssdk.services.bedrockagentcore.model.ListCodeInterprete
  * {@code READY}: a terminated session has left {@code READY}, so it is skipped and a fresh one is
  * created on the next lookup, with no reaper worker and no explicit terminate call. A replacement
  * session starts empty: files staged into the terminated session, including chat attachments, are not
- * carried over, and a session that terminates during a turn is not replaced within that turn
- * (PLFM-10247).
+ * carried over, and a session that terminates during a turn is not replaced within that turn.
  */
 @Service
 public class CodeInterpreterSessionProvider {

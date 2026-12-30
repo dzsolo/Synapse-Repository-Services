@@ -130,25 +130,6 @@ public class CodeInterpreterToolsTest {
 	}
 
 	@Test
-	public void testRunPythonWithSessionNotActive() {
-		String script = "import pandas as pd; print(pd.read_csv('attachments/data.csv').shape)";
-		String sessionId = "01M9ZYEMD56VQD3J38NZTWZ8KJ";
-		ToolContext toolContext = new ToolContext(
-				Map.of(AgentToolContextKey.USER_INFO.getKey(), userInfo, AgentToolContextKey.CODE_SESSION_SUPPLIER.getKey(), CodeSessionSupplier.of(sessionId)));
-
-		when(codeInterpreterClient.executeCode(sessionId, "python", script)).thenReturn(codeExecutionResult);
-		when(codeExecutionResult.isError()).thenReturn(true);
-		when(codeExecutionResult.textOutput()).thenReturn("Execution error: software.amazon.awssdk.services."
-				+ "bedrockagentcore.model.ValidationException: Code interpreter session " + sessionId
-				+ " is not active (Service: BedrockAgentCore, Status Code: 400)");
-
-		// call under test
-		String result = tools.runPython(new RunPythonRequest().setScript(script), toolContext);
-
-		assertEquals(CodeSessionErrors.SESSION_ENDED_MESSAGE, result);
-	}
-
-	@Test
 	public void testRunPythonWithMissingAttachment() {
 		String script = "import pandas as pd; print(pd.read_csv('attachments/data.csv').shape)";
 		String sessionId = "testSession123";

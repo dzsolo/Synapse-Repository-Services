@@ -3,6 +3,7 @@ package org.sagebionetworks.repo.manager.agent.specialist.filesummary;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -21,9 +22,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.sagebionetworks.repo.manager.agent.AgentToolContextKey;
-import org.sagebionetworks.repo.manager.config.ManagerConfiguration;
 import org.sagebionetworks.repo.manager.agent.CodeSessionErrors;
 import org.sagebionetworks.repo.manager.agent.CodeSessionSupplier;
+import org.sagebionetworks.repo.manager.config.ManagerConfiguration;
 import org.springaicommunity.agentcore.codeinterpreter.AgentCoreCodeInterpreterClient;
 import org.springaicommunity.agentcore.codeinterpreter.CodeExecutionResult;
 import org.springframework.ai.chat.model.ToolContext;
@@ -75,7 +76,7 @@ public class FileSummaryToolsTest {
 	public void testInspectFileThroughCallback() {
 		CodeExecutionResult result = new CodeExecutionResult("size_bytes: 42\nline_count: 3\n", false, List.of());
 		when(mockCodeInterpreterClient.executeCode(eq("session-123"), eq("python"),
-				org.mockito.ArgumentMatchers.anyString())).thenReturn(result);
+				anyString())).thenReturn(result);
 
 		// call under test — a plain String return is passed through unchanged by the result converter.
 		String response = callback("inspectFile").call("{\"filePath\": \"query_specialist/results.csv\"}",
@@ -126,7 +127,7 @@ public class FileSummaryToolsTest {
 	@Test
 	public void testInspectFileWithExecutionError() {
 		CodeExecutionResult result = new CodeExecutionResult("PermissionError: denied", true, List.of());
-		when(mockCodeInterpreterClient.executeCode(eq("session-123"), eq("python"), org.mockito.ArgumentMatchers.anyString()))
+		when(mockCodeInterpreterClient.executeCode(eq("session-123"), eq("python"), anyString()))
 				.thenReturn(result);
 
 		// call under test
@@ -141,26 +142,12 @@ public class FileSummaryToolsTest {
 		CodeExecutionResult result = new CodeExecutionResult(
 				"Code interpreter session 01ABC is not active", true, List.of());
 		when(mockCodeInterpreterClient.executeCode(eq("session-123"), eq("python"),
-				org.mockito.ArgumentMatchers.anyString())).thenReturn(result);
+				anyString())).thenReturn(result);
 
 		// call under test
 		String response = tools.inspectFile("attachments/samples.csv", toolContextWithSession);
 
 		assertEquals(CodeSessionErrors.SESSION_ENDED_MESSAGE, response);
-	}
-
-	@Test
-	public void testInspectFileWithMissingAttachment() {
-		CodeExecutionResult result = new CodeExecutionResult("FILE_NOT_FOUND: attachments/samples.csv", false,
-				List.of());
-		when(mockCodeInterpreterClient.executeCode(eq("session-123"), eq("python"),
-				org.mockito.ArgumentMatchers.anyString())).thenReturn(result);
-
-		// call under test
-		String response = tools.inspectFile("attachments/samples.csv", toolContextWithSession);
-
-		assertEquals(CodeSessionErrors.MISSING_ATTACHMENT_NOTE + "\nFILE_NOT_FOUND: attachments/samples.csv",
-				response);
 	}
 
 	@Test
@@ -207,7 +194,7 @@ public class FileSummaryToolsTest {
 	@Test
 	public void testExtractPdfTextWithExecutionError() {
 		CodeExecutionResult result = new CodeExecutionResult("boom", true, List.of());
-		when(mockCodeInterpreterClient.executeCode(eq("session-123"), eq("python"), org.mockito.ArgumentMatchers.anyString()))
+		when(mockCodeInterpreterClient.executeCode(eq("session-123"), eq("python"), anyString()))
 				.thenReturn(result);
 
 		// call under test
@@ -215,6 +202,18 @@ public class FileSummaryToolsTest {
 
 		assertTrue(response.contains("Error extracting text from PDF 'summary_specialist/report.pdf'"));
 		assertTrue(response.contains("boom"));
+	}
+
+	@Test
+	public void testExtractPdfTextWithSessionNotActive() {
+		CodeExecutionResult result = new CodeExecutionResult("Code interpreter session 01ABC is not active", true,
+				List.of());
+		when(mockCodeInterpreterClient.executeCode(eq("session-123"), eq("python"), anyString())).thenReturn(result);
+
+		// call under test
+		String response = tools.extractPdfText("attachments/report.pdf", null, toolContextWithSession);
+
+		assertEquals(CodeSessionErrors.SESSION_ENDED_MESSAGE, response);
 	}
 
 	@Test

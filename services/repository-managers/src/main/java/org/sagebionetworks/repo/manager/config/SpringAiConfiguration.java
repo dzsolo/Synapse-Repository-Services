@@ -109,8 +109,6 @@ public class SpringAiConfiguration {
 	@Bean
 	public AgentCoreCodeInterpreterClient agentCoreCodeInterpreterClient(BedrockAgentCoreClient syncClient,
 			BedrockAgentCoreAsyncClient asyncClient, String codeInterpreterIdentifier) {
-		// A null sessionTimeoutSeconds takes the client's default of 900s. AgentCore terminates a session that
-		// long after it is created, even while it is in use (PLFM-10247).
 		return new AgentCoreCodeInterpreterClient(syncClient, asyncClient,
 				new AgentCoreCodeInterpreterConfiguration(null, codeInterpreterIdentifier, null, null, null, null));
 	}
