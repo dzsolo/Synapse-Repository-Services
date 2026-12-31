@@ -37,9 +37,9 @@ public class TableQuerySpecialistFactory {
 	public static final String DISPLAY_NAME = "Synapse Table Query Specialist";
 
 	static final String PROMPT_TEMPLATE = "prompts/table-query-specialist.vtp";
-	static final String DELEGATED_PROMPT_TEMPLATE = "prompts/table-query-specialist-delegated.vtp";
-	// An allow-list, so a tool added to TableQueryTools stays out of delegated mode until it is added here.
-	static final Set<String> DELEGATED_TOOL_NAMES = Set.of("describeTable", "queryTable");
+	static final String PROMPT_TEMPLATE_WITHOUT_CODE_SESSION = "prompts/table-query-specialist-without-code-session.vtp";
+	// An allow-list, so a tool added to TableQueryTools is excluded until it is added here.
+	static final Set<String> TOOL_NAMES_WITHOUT_CODE_SESSION = Set.of("describeTable", "queryTable");
 	static final String SQL_SPEC_CSV = "SQLSpecification2.csv";
 
 	private final ChatModel chatModel;
@@ -48,7 +48,7 @@ public class TableQuerySpecialistFactory {
 	private final CodeInterpreterTools codeInterpreterTools;
 	private final VelocityEngine velocityEngine;
 	private final String renderedSystemPrompt;
-	private final String renderedDelegatedSystemPrompt;
+	private final String renderedSystemPromptWithoutCodeSession;
 
 	public TableQuerySpecialistFactory(ChatModel chatModel, StackConfiguration stackConfig,
 			TableQueryTools tableQueryTools, CodeInterpreterTools codeInterpreterTools,
@@ -59,7 +59,7 @@ public class TableQuerySpecialistFactory {
 		this.codeInterpreterTools = codeInterpreterTools;
 		this.velocityEngine = velocityEngine;
 		this.renderedSystemPrompt = renderSystemPrompt(PROMPT_TEMPLATE);
-		this.renderedDelegatedSystemPrompt = renderSystemPrompt(DELEGATED_PROMPT_TEMPLATE);
+		this.renderedSystemPromptWithoutCodeSession = renderSystemPrompt(PROMPT_TEMPLATE_WITHOUT_CODE_SESSION);
 	}
 
 	/**
@@ -96,13 +96,13 @@ public class TableQuerySpecialistFactory {
 
 	/**
 	 * @return A specialist for a custom supervisor to delegate to. It has only the session-free tools
-	 *         ({@link #DELEGATED_TOOL_NAMES}), so it never needs a code-interpreter session, and it answers with exact
+	 *         ({@link #TOOL_NAMES_WITHOUT_CODE_SESSION}), so it never needs a code-interpreter session, and it answers with exact
 	 *         column names, types, and values, and validated SQL with a row count.
 	 */
-	public Agent createDelegated() {
+	public Agent createWithoutCodeSession() {
 		List<ToolCallback> tools = tableQueryTools.getToolCallbacks().stream()
-				.filter(tool -> DELEGATED_TOOL_NAMES.contains(tool.getToolDefinition().name())).toList();
-		return new TableQuerySpecialist(chatModel, stackConfig, tools, renderedDelegatedSystemPrompt);
+				.filter(tool -> TOOL_NAMES_WITHOUT_CODE_SESSION.contains(tool.getToolDefinition().name())).toList();
+		return new TableQuerySpecialist(chatModel, stackConfig, tools, renderedSystemPromptWithoutCodeSession);
 	}
 
 	String renderSystemPrompt(String promptTemplate) {

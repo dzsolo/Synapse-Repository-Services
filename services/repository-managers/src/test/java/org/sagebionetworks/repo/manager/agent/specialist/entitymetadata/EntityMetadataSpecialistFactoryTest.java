@@ -63,9 +63,9 @@ public class EntityMetadataSpecialistFactoryTest {
 	}
 
 	@Test
-	public void testCreateDelegated() {
+	public void testCreateWithoutCodeSession() {
 		// call under test
-		EntityMetadataSpecialist specialist = (EntityMetadataSpecialist) factory.createDelegated();
+		EntityMetadataSpecialist specialist = (EntityMetadataSpecialist) factory.createWithoutCodeSession();
 
 		assertEquals(Set.of("getEntityDetails", "getAnnotations", "getSchemaBinding", "getChildren"),
 				toolNames(specialist));
@@ -87,9 +87,9 @@ public class EntityMetadataSpecialistFactoryTest {
 	}
 
 	@Test
-	public void testRenderSystemPromptWithDelegatedTemplate() {
+	public void testRenderSystemPromptWithoutCodeSessionTemplate() {
 		// call under test
-		String prompt = factory.renderSystemPrompt(EntityMetadataSpecialistFactory.DELEGATED_PROMPT_TEMPLATE);
+		String prompt = factory.renderSystemPrompt(EntityMetadataSpecialistFactory.PROMPT_TEMPLATE_WITHOUT_CODE_SESSION);
 
 		assertTrue(prompt.contains("entity metadata specialist"));
 		assertTrue(prompt.contains("exactly as they appear"));

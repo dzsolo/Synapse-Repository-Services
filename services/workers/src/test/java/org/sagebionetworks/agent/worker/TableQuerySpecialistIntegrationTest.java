@@ -165,8 +165,8 @@ public class TableQuerySpecialistIntegrationTest {
 	}
 
 	@Test
-	public void testFilterValuesWithDelegated() {
-		Agent specialist = specialistFactory.createDelegated();
+	public void testFilterValuesWithoutCodeSession() {
+		Agent specialist = specialistFactory.createWithoutCodeSession();
 
 		// call under test
 		String response = specialist.chat("Table " + tableId
@@ -178,8 +178,8 @@ public class TableQuerySpecialistIntegrationTest {
 	}
 
 	@Test
-	public void testValidatedQueryWithDelegated() {
-		Agent specialist = specialistFactory.createDelegated();
+	public void testValidatedQueryWithoutCodeSession() {
+		Agent specialist = specialistFactory.createWithoutCodeSession();
 
 		// call under test
 		String response = specialist.chat("Table " + tableId

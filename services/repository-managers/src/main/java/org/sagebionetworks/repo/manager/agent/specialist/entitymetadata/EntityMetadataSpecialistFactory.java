@@ -30,9 +30,9 @@ public class EntityMetadataSpecialistFactory {
 	public static final String DISPLAY_NAME = "Synapse Entity Metadata Specialist";
 
 	static final String PROMPT_TEMPLATE = "prompts/entity-metadata-specialist.vtp";
-	static final String DELEGATED_PROMPT_TEMPLATE = "prompts/entity-metadata-specialist-delegated.vtp";
-	// An allow-list, so a tool added to EntityMetadataSpecialistTools stays out of delegated mode until it is added here.
-	static final Set<String> DELEGATED_TOOL_NAMES = Set.of("getEntityDetails", "getAnnotations", "getSchemaBinding",
+	static final String PROMPT_TEMPLATE_WITHOUT_CODE_SESSION = "prompts/entity-metadata-specialist-without-code-session.vtp";
+	// An allow-list, so a tool added to EntityMetadataSpecialistTools is excluded until it is added here.
+	static final Set<String> TOOL_NAMES_WITHOUT_CODE_SESSION = Set.of("getEntityDetails", "getAnnotations", "getSchemaBinding",
 			"getChildren");
 
 	private final ChatModel chatModel;
@@ -41,7 +41,7 @@ public class EntityMetadataSpecialistFactory {
 	private final CodeInterpreterTools codeInterpreterTools;
 	private final VelocityEngine velocityEngine;
 	private final String renderedSystemPrompt;
-	private final String renderedDelegatedSystemPrompt;
+	private final String renderedSystemPromptWithoutCodeSession;
 
 	public EntityMetadataSpecialistFactory(ChatModel chatModel, StackConfiguration stackConfig,
 			EntityMetadataSpecialistTools entityMetadataSpecialistTools, CodeInterpreterTools codeInterpreterTools,
@@ -52,7 +52,7 @@ public class EntityMetadataSpecialistFactory {
 		this.codeInterpreterTools = codeInterpreterTools;
 		this.velocityEngine = velocityEngine;
 		this.renderedSystemPrompt = renderSystemPrompt(PROMPT_TEMPLATE);
-		this.renderedDelegatedSystemPrompt = renderSystemPrompt(DELEGATED_PROMPT_TEMPLATE);
+		this.renderedSystemPromptWithoutCodeSession = renderSystemPrompt(PROMPT_TEMPLATE_WITHOUT_CODE_SESSION);
 	}
 
 	/**
@@ -88,13 +88,13 @@ public class EntityMetadataSpecialistFactory {
 
 	/**
 	 * @return A specialist for a custom supervisor to delegate to. It has only the session-free tools
-	 *         ({@link #DELEGATED_TOOL_NAMES}), so it never needs a code-interpreter session, and it answers with
+	 *         ({@link #TOOL_NAMES_WITHOUT_CODE_SESSION}), so it never needs a code-interpreter session, and it answers with
 	 *         entity IDs, names, types, and annotation keys and values exactly as they appear in Synapse.
 	 */
-	public Agent createDelegated() {
+	public Agent createWithoutCodeSession() {
 		List<ToolCallback> tools = entityMetadataSpecialistTools.getToolCallbacks().stream()
-				.filter(tool -> DELEGATED_TOOL_NAMES.contains(tool.getToolDefinition().name())).toList();
-		return new EntityMetadataSpecialist(chatModel, stackConfig, tools, renderedDelegatedSystemPrompt);
+				.filter(tool -> TOOL_NAMES_WITHOUT_CODE_SESSION.contains(tool.getToolDefinition().name())).toList();
+		return new EntityMetadataSpecialist(chatModel, stackConfig, tools, renderedSystemPromptWithoutCodeSession);
 	}
 
 	String renderSystemPrompt(String promptTemplate) {

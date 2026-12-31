@@ -143,8 +143,8 @@ public class EntityMetadataSpecialistIntegrationTest {
 	}
 
 	@Test
-	public void testGetAnnotationsWithDelegated() {
-		Agent specialist = specialistFactory.createDelegated();
+	public void testGetAnnotationsWithoutCodeSession() {
+		Agent specialist = specialistFactory.createWithoutCodeSession();
 
 		// call under test
 		String response = specialist.chat("What annotations does " + folderId + " have?", toolContext(null));

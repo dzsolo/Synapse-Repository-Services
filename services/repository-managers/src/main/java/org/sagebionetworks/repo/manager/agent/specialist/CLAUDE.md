@@ -66,7 +66,7 @@ UserInfo userInfo = (UserInfo) AgentToolContextKey.USER_INFO.get(toolContext);
 String sessionId = CodeSessionSupplier.resolveSessionId(toolContext);
 ```
 
-`CodeSessionSupplier.resolveSessionId(...)` invokes the `CodeSessionSupplier` installed under `AgentToolContextKey.CODE_SESSION_SUPPLIER` — a lazy, memoizing supplier on the interactive Curie path, or a constant supplier over an already-started session (`CodeSessionSupplier.of(sessionId)`) on the batch paths. Delegated-mode specialists have no session-dependent tools, so they never resolve one. Never read a session-id key directly; always resolve through this method.
+`CodeSessionSupplier.resolveSessionId(...)` invokes the `CodeSessionSupplier` installed under `AgentToolContextKey.CODE_SESSION_SUPPLIER` — a lazy, memoizing supplier on the interactive Curie path, or a constant supplier over an already-started session (`CodeSessionSupplier.of(sessionId)`) on the batch and delegated-specialist paths. Never read a session-id key directly; always resolve through this method.
 
 ### `ToolResponse<T>` for structured results with error handling
 
@@ -97,12 +97,12 @@ Specialists are created via a `@Service` factory. The specialist instance itself
 ```java
 @Service
 public class TableQuerySpecialistFactory {
-    public Agent create() { ... }          // all tools, including code-interpreter session tools
-    public Agent createDelegated() { ... } // session-free tools only, for custom supervisors
+    public Agent create() { ... }                   // all tools, including code-interpreter session tools
+    public Agent createWithoutCodeSession() { ... } // session-free tools only, for custom supervisors
 }
 ```
 
-**Delegated mode** (PLFM-10207) is the version of a specialist a custom supervisor delegates to. Custom supervisors have no code-interpreter session, so the factory filters the tool callbacks by an allow-list of session-free tool names (fail-closed: a new tool is excluded until it is added) and uses a `*-delegated.vtp` prompt that returns exact names, values, and validated SQL instead of files or summaries.
+**`createWithoutCodeSession()`** builds the version of a specialist that custom supervisors delegate to. Custom supervisors have no code-interpreter session, so the factory filters the tool callbacks by an allow-list of session-free tool names (fail-closed: a new tool is excluded until it is added) and uses a `*-without-code-session.vtp` prompt that returns exact names, values, and validated SQL instead of files or summaries.
 
 ## System Prompts
 

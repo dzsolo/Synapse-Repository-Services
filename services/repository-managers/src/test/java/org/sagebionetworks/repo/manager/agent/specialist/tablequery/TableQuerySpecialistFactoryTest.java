@@ -70,9 +70,9 @@ public class TableQuerySpecialistFactoryTest {
 	}
 
 	@Test
-	public void testCreateDelegated() {
+	public void testCreateWithoutCodeSession() {
 		// call under test
-		TableQuerySpecialist specialist = (TableQuerySpecialist) factory.createDelegated();
+		TableQuerySpecialist specialist = (TableQuerySpecialist) factory.createWithoutCodeSession();
 
 		assertEquals(Set.of("describeTable", "queryTable"), toolNames(specialist));
 		verifyNoInteractions(mockCodeInterpreterClient, mockCodeInterpreterFileManager);
@@ -91,9 +91,9 @@ public class TableQuerySpecialistFactoryTest {
 	}
 
 	@Test
-	public void testRenderSystemPromptWithDelegatedTemplate() {
+	public void testRenderSystemPromptWithoutCodeSessionTemplate() {
 		// call under test
-		String prompt = factory.renderSystemPrompt(TableQuerySpecialistFactory.DELEGATED_PROMPT_TEMPLATE);
+		String prompt = factory.renderSystemPrompt(TableQuerySpecialistFactory.PROMPT_TEMPLATE_WITHOUT_CODE_SESSION);
 
 		assertTrue(prompt.contains("Table Query specialist"));
 		assertTrue(prompt.contains("exactly as they appear"));
