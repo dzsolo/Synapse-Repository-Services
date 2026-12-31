@@ -7,6 +7,8 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import org.apache.velocity.Template;
 import org.apache.velocity.VelocityContext;
@@ -20,6 +22,7 @@ import org.sagebionetworks.repo.model.agent.SpecialistExample;
 import org.sagebionetworks.repo.model.agent.SpecialistLifecycleState;
 import org.sagebionetworks.repo.model.agent.SpecialistType;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Service;
 
 import au.com.bytecode.opencsv.CSVReader;
@@ -34,6 +37,9 @@ public class TableQuerySpecialistFactory {
 	public static final String DISPLAY_NAME = "Synapse Table Query Specialist";
 
 	static final String PROMPT_TEMPLATE = "prompts/table-query-specialist.vtp";
+	static final String DELEGATED_PROMPT_TEMPLATE = "prompts/table-query-specialist-delegated.vtp";
+	// An allow-list, so a tool added to TableQueryTools stays out of delegated mode until it is added here.
+	static final Set<String> DELEGATED_TOOL_NAMES = Set.of("describeTable", "queryTable");
 	static final String SQL_SPEC_CSV = "SQLSpecification2.csv";
 
 	private final ChatModel chatModel;
@@ -42,6 +48,7 @@ public class TableQuerySpecialistFactory {
 	private final CodeInterpreterTools codeInterpreterTools;
 	private final VelocityEngine velocityEngine;
 	private final String renderedSystemPrompt;
+	private final String renderedDelegatedSystemPrompt;
 
 	public TableQuerySpecialistFactory(ChatModel chatModel, StackConfiguration stackConfig,
 			TableQueryTools tableQueryTools, CodeInterpreterTools codeInterpreterTools,
@@ -51,7 +58,8 @@ public class TableQuerySpecialistFactory {
 		this.tableQueryTools = tableQueryTools;
 		this.codeInterpreterTools = codeInterpreterTools;
 		this.velocityEngine = velocityEngine;
-		this.renderedSystemPrompt = renderSystemPrompt();
+		this.renderedSystemPrompt = renderSystemPrompt(PROMPT_TEMPLATE);
+		this.renderedDelegatedSystemPrompt = renderSystemPrompt(DELEGATED_PROMPT_TEMPLATE);
 	}
 
 	/**
@@ -75,17 +83,35 @@ public class TableQuerySpecialistFactory {
 								+ "'Tumor-Immune Interactions' (42 rows).")));
 	}
 
+	/**
+	 * @return A specialist with every table query tool and the code-interpreter tools. Its tools write CSV files to,
+	 *         and run Python in, the code-interpreter session supplied in the tool context.
+	 */
 	public Agent create() {
-		return new TableQuerySpecialist(chatModel, stackConfig, tableQueryTools, codeInterpreterTools, renderedSystemPrompt);
+		List<ToolCallback> tools = Stream
+				.concat(tableQueryTools.getToolCallbacks().stream(), codeInterpreterTools.getToolCallbacks().stream())
+				.toList();
+		return new TableQuerySpecialist(chatModel, stackConfig, tools, renderedSystemPrompt);
 	}
 
-	String renderSystemPrompt() {
+	/**
+	 * @return A specialist for a custom supervisor to delegate to. It has only the session-free tools
+	 *         ({@link #DELEGATED_TOOL_NAMES}), so it never needs a code-interpreter session, and it answers with exact
+	 *         column names, types, and values, and validated SQL with a row count.
+	 */
+	public Agent createDelegated() {
+		List<ToolCallback> tools = tableQueryTools.getToolCallbacks().stream()
+				.filter(tool -> DELEGATED_TOOL_NAMES.contains(tool.getToolDefinition().name())).toList();
+		return new TableQuerySpecialist(chatModel, stackConfig, tools, renderedDelegatedSystemPrompt);
+	}
+
+	String renderSystemPrompt(String promptTemplate) {
 		List<SqlExample> sqlExamples = loadSqlExamples();
 
 		VelocityContext context = new VelocityContext();
 		context.put("sqlExamples", sqlExamples);
 
-		Template template = velocityEngine.getTemplate(PROMPT_TEMPLATE);
+		Template template = velocityEngine.getTemplate(promptTemplate);
 		StringWriter writer = new StringWriter();
 		template.merge(context, writer);
 		return writer.toString();

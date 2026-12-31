@@ -30,6 +30,7 @@ import org.sagebionetworks.repo.model.Project;
 import org.sagebionetworks.repo.model.UserInfo;
 import org.sagebionetworks.repo.model.table.ColumnModel;
 import org.sagebionetworks.repo.model.table.ColumnType;
+import org.sagebionetworks.repo.model.table.FacetType;
 import org.sagebionetworks.repo.model.table.Query;
 import org.sagebionetworks.repo.model.table.QueryOptions;
 import org.sagebionetworks.repo.model.table.Row;
@@ -164,6 +165,33 @@ public class TableQuerySpecialistIntegrationTest {
 	}
 
 	@Test
+	public void testFilterValuesWithDelegated() {
+		Agent specialist = specialistFactory.createDelegated();
+
+		// call under test
+		String response = specialist.chat("Table " + tableId
+				+ ": which filterable columns and values relate to immune interactions?", toolContext(null));
+
+		assertTrue(response.contains("theme"), "Response should name the exact column. Got: " + response);
+		assertTrue(response.contains("Tumor-Immune Interactions"),
+				"Response should give the exact facet value. Got: " + response);
+	}
+
+	@Test
+	public void testValidatedQueryWithDelegated() {
+		Agent specialist = specialistFactory.createDelegated();
+
+		// call under test
+		String response = specialist.chat("Table " + tableId
+				+ ": give me a validated query for the rows whose theme is Cell Biology, and its row count.",
+				toolContext(null));
+
+		assertTrue(response.toUpperCase().contains("SELECT"), "Response should give the SQL. Got: " + response);
+		assertTrue(response.contains("'Cell Biology'"), "Response should use the exact value. Got: " + response);
+		assertTrue(response.contains("2"), "Response should report 2 rows. Got: " + response);
+	}
+
+	@Test
 	public void testWriteQueryToSession() {
 		String sessionId = codeInterpreterClient.startSession("specialistIT-" + System.nanoTime());
 		try {
@@ -208,6 +236,13 @@ public class TableQuerySpecialistIntegrationTest {
 		scoreCol.setColumnType(ColumnType.DOUBLE);
 		columns.add(columnManager.createColumnModel(adminUser, scoreCol));
 
+		ColumnModel themeCol = new ColumnModel();
+		themeCol.setName("theme");
+		themeCol.setColumnType(ColumnType.STRING);
+		themeCol.setMaximumSize(50L);
+		themeCol.setFacetType(FacetType.enumeration);
+		columns.add(columnManager.createColumnModel(adminUser, themeCol));
+
 		return columns;
 	}
 
@@ -216,9 +251,9 @@ public class TableQuerySpecialistIntegrationTest {
 		String id = asyncHelper.createTable(adminUser, "SpecialistTestTable", projectId, columnIds, false).getId();
 
 		List<Row> rows = new LinkedList<>();
-		rows.add(createRow("Alice", "22", "95.5"));
-		rows.add(createRow("Bob", "25", "87.3"));
-		rows.add(createRow("Charlie", "35", "92.1"));
+		rows.add(createRow("Alice", "22", "95.5", "Tumor-Immune Interactions"));
+		rows.add(createRow("Bob", "25", "87.3", "Cell Biology"));
+		rows.add(createRow("Charlie", "35", "92.1", "Cell Biology"));
 
 		RowSet rowSet = new RowSet();
 		rowSet.setRows(rows);

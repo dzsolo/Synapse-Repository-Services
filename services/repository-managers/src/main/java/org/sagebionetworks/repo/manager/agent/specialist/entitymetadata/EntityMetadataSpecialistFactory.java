@@ -2,6 +2,8 @@ package org.sagebionetworks.repo.manager.agent.specialist.entitymetadata;
 
 import java.io.StringWriter;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import org.apache.velocity.Template;
 import org.apache.velocity.VelocityContext;
@@ -15,6 +17,7 @@ import org.sagebionetworks.repo.model.agent.SpecialistExample;
 import org.sagebionetworks.repo.model.agent.SpecialistLifecycleState;
 import org.sagebionetworks.repo.model.agent.SpecialistType;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Service;
 
 /**
@@ -27,6 +30,10 @@ public class EntityMetadataSpecialistFactory {
 	public static final String DISPLAY_NAME = "Synapse Entity Metadata Specialist";
 
 	static final String PROMPT_TEMPLATE = "prompts/entity-metadata-specialist.vtp";
+	static final String DELEGATED_PROMPT_TEMPLATE = "prompts/entity-metadata-specialist-delegated.vtp";
+	// An allow-list, so a tool added to EntityMetadataSpecialistTools stays out of delegated mode until it is added here.
+	static final Set<String> DELEGATED_TOOL_NAMES = Set.of("getEntityDetails", "getAnnotations", "getSchemaBinding",
+			"getChildren");
 
 	private final ChatModel chatModel;
 	private final StackConfiguration stackConfig;
@@ -34,6 +41,7 @@ public class EntityMetadataSpecialistFactory {
 	private final CodeInterpreterTools codeInterpreterTools;
 	private final VelocityEngine velocityEngine;
 	private final String renderedSystemPrompt;
+	private final String renderedDelegatedSystemPrompt;
 
 	public EntityMetadataSpecialistFactory(ChatModel chatModel, StackConfiguration stackConfig,
 			EntityMetadataSpecialistTools entityMetadataSpecialistTools, CodeInterpreterTools codeInterpreterTools,
@@ -43,7 +51,8 @@ public class EntityMetadataSpecialistFactory {
 		this.entityMetadataSpecialistTools = entityMetadataSpecialistTools;
 		this.codeInterpreterTools = codeInterpreterTools;
 		this.velocityEngine = velocityEngine;
-		this.renderedSystemPrompt = renderSystemPrompt();
+		this.renderedSystemPrompt = renderSystemPrompt(PROMPT_TEMPLATE);
+		this.renderedDelegatedSystemPrompt = renderSystemPrompt(DELEGATED_PROMPT_TEMPLATE);
 	}
 
 	/**
@@ -67,18 +76,34 @@ public class EntityMetadataSpecialistFactory {
 								+ "'species' = 'Human', validated against the bound schema 'org.example-Dataset-1.0.0'.")));
 	}
 
+	/**
+	 * @return A specialist with every entity metadata tool and the code-interpreter tools. Its session tools copy
+	 *         files into, and run Python in, the code-interpreter session supplied in the tool context.
+	 */
 	public Agent create() {
-		return new EntityMetadataSpecialist(chatModel, stackConfig, entityMetadataSpecialistTools, codeInterpreterTools,
-				renderedSystemPrompt);
+		List<ToolCallback> tools = Stream.concat(entityMetadataSpecialistTools.getToolCallbacks().stream(),
+				codeInterpreterTools.getToolCallbacks().stream()).toList();
+		return new EntityMetadataSpecialist(chatModel, stackConfig, tools, renderedSystemPrompt);
 	}
 
-	String renderSystemPrompt() {
+	/**
+	 * @return A specialist for a custom supervisor to delegate to. It has only the session-free tools
+	 *         ({@link #DELEGATED_TOOL_NAMES}), so it never needs a code-interpreter session, and it answers with
+	 *         entity IDs, names, types, and annotation keys and values exactly as they appear in Synapse.
+	 */
+	public Agent createDelegated() {
+		List<ToolCallback> tools = entityMetadataSpecialistTools.getToolCallbacks().stream()
+				.filter(tool -> DELEGATED_TOOL_NAMES.contains(tool.getToolDefinition().name())).toList();
+		return new EntityMetadataSpecialist(chatModel, stackConfig, tools, renderedDelegatedSystemPrompt);
+	}
+
+	String renderSystemPrompt(String promptTemplate) {
 		VelocityContext context = new VelocityContext();
 		// The shared engine runs in strict-reference mode, so bind $D to a literal '$' and use ${D} in
 		// the template wherever a literal dollar sign is intended (e.g. JSON Schema keywords like $ref/$id).
 		context.put("D", "$");
 
-		Template template = velocityEngine.getTemplate(PROMPT_TEMPLATE);
+		Template template = velocityEngine.getTemplate(promptTemplate);
 		StringWriter writer = new StringWriter();
 		template.merge(context, writer);
 		return writer.toString();

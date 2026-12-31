@@ -143,6 +143,20 @@ public class EntityMetadataSpecialistIntegrationTest {
 	}
 
 	@Test
+	public void testGetAnnotationsWithDelegated() {
+		Agent specialist = specialistFactory.createDelegated();
+
+		// call under test
+		String response = specialist.chat("What annotations does " + folderId + " have?", toolContext(null));
+
+		assertTrue(response.length() <= MAX_RESPONSE_CHARS, "Response should be within the cap. Got: " + response);
+		assertTrue(response.contains("tissue") && response.contains("liver"),
+				"Response should give the exact key and value. Got: " + response);
+		assertTrue(response.contains("readCount") && response.contains("12345"),
+				"Response should give the exact key and value. Got: " + response);
+	}
+
+	@Test
 	public void testGetEntityDetails() {
 		Agent specialist = specialistFactory.create();
 
